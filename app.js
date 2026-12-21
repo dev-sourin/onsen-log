@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220205";
+const APP_V="202612220209";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -256,6 +256,8 @@ const TC=[["冷鉱泉","25℃未満",x=>x<25],["低温泉","25〜34℃",x=>x>=25
 const WD="日月火水木金土";
 function hbars(rows,unit=""){const mx=Math.max(1,...rows.map(r=>r[1]));return `<div class="rank">${rows.map(([l,n,c,sub])=>`<div><span>${esc(l)}${sub?`<small> ${esc(sub)}</small>`:""}</span><i style="width:${n/mx*100}%;${c?"background:"+c:""}"></i><b class="n">${n}${unit}</b></div>`).join("")}</div>`}
 function drawPass(v,s,all){
+  $("pShare").hidden=!!who||!v.length;$("pShareL").textContent=year==="all"?"これまでのまとめをストーリーで共有":`${year}年のまとめをストーリーで共有`;
+  $("pShare").onclick=()=>openStory(()=>storyYear(v,year==="all"?"これまでの湯めぐり":`${year}年の湯めぐり`),`yumeguri-${year==="all"?"all":year}.png`,"湯めぐりのまとめ");
   const name=who?`${esc(who.name)}さん`:"あなた";
   if(!v.length){$("pass").innerHTML=`<div class="pan"><h3>${who?name+"のパスポート":"パスポート"}</h3><p class="s">${who?"まだ記録がないか、公開されていません。":"記録を追加すると、ここに分析が出ます。"}</p></div>`;return}
   const by=(f)=>{const m={};v.forEach(x=>{const k=f(x);if(k!=null&&k!=="")(m[k]=m[k]||[]).push(x)});return m};
@@ -369,7 +371,7 @@ function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べ�
 // パスポートの中の「分析」「ポイント」「設定」
 function setPT(k){
   pt=k;document.querySelectorAll("#ptabs [data-pt]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pt===k)));
-  $("pass").hidden=k!=="ana";$("pPts").hidden=k!=="pts";$("pSet").hidden=k!=="set";
+  $("pass").hidden=k!=="ana";$("pShare").hidden=k!=="ana"||!!who||!shown().length;$("pPts").hidden=k!=="pts";$("pSet").hidden=k!=="set";
   // 分析以外は自分のことなので、フレンドを見ていたら自分に戻す
   if(k!=="ana"&&who)setWho(null);
   if(k==="set")fillSet();if(k==="pts")fillPts();heroMode();
@@ -659,6 +661,97 @@ async function del(id){
   if(error){toast("削除できませんでした");return}
   visits=visits.filter(v=>v.id!==id);closeDet();render();
 }
+// ---- インスタのストーリー用の画像（1080×1920）を作って共有する
+const APP_URL="https://dev-sourin.github.io/onsen-log/";
+const ZEN='"Zen Kaku Gothic New","Hiragino Sans",sans-serif',INT='Inter,"Zen Kaku Gothic New",sans-serif';
+async function storyFonts(){try{await Promise.all([document.fonts.load(`900 80px ${ZEN}`),document.fonts.load(`700 40px ${ZEN}`),document.fonts.load(`800 120px ${INT}`)])}catch(e){}}
+function stBase(cs){
+  const c=document.createElement("canvas");c.width=1080;c.height=1920;const g=c.getContext("2d");
+  const bg=g.createLinearGradient(0,0,0,1920);bg.addColorStop(0,"#0a2c2e");bg.addColorStop(1,"#0f4a4c");g.fillStyle=bg;g.fillRect(0,0,1080,1920);
+  const col=i=>cs[i%cs.length];
+  [[180,520,620,0],[930,760,560,1],[460,1540,680,2]].forEach(([x,y,r,i])=>{const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,col(i)+"aa");rg.addColorStop(1,col(i)+"00");g.fillStyle=rg;g.fillRect(0,0,1080,1920)});
+  return [c,g];
+}
+function stGlass(g,x,y,w,h,cs){
+  g.save();g.beginPath();g.roundRect(x,y,w,h,56);g.fillStyle="rgba(255,255,255,0.13)";g.fill();
+  g.clip();
+  const hl=g.createLinearGradient(x,y,x+w,y+h);hl.addColorStop(0,"rgba(255,255,255,0.22)");hl.addColorStop(0.4,"rgba(255,255,255,0)");hl.addColorStop(1,"rgba(255,255,255,0.08)");g.fillStyle=hl;g.fillRect(x,y,w,h);
+  // 上の波（泉質の色）
+  const wg=g.createLinearGradient(x,0,x+w,0);(cs.length>1?cs:[cs[0],cs[0]]).forEach((c,i,a)=>wg.addColorStop(i/(a.length-1),c));
+  for(const [amp,base,al,ph] of [[10,74,0.55,1.3],[12,64,1,0]]){g.beginPath();g.moveTo(x,y);g.lineTo(x+w,y);
+    for(let t=w;t>=0;t-=6)g.lineTo(x+t,y+base+Math.sin(t/w*Math.PI*2+ph)*amp);g.closePath();g.globalAlpha=al;g.fillStyle=wg;g.fill();g.globalAlpha=1}
+  const sh=g.createLinearGradient(0,y,0,y+80);sh.addColorStop(0,"rgba(255,255,255,0.45)");sh.addColorStop(1,"rgba(255,255,255,0)");g.fillStyle=sh;g.fillRect(x,y,w,70);
+  g.restore();
+  g.save();g.beginPath();g.roundRect(x+1.5,y+1.5,w-3,h-3,55);g.strokeStyle="rgba(255,255,255,0.45)";g.lineWidth=3;g.stroke();g.restore();
+}
+function fitText(g,t,font,size,maxW){let s=size;do{g.font=font.replace("$",s);if(g.measureText(t).width<=maxW)break;s-=2}while(s>20);return s}
+function stText(g,t,x,y,{font=`700 $px ${ZEN}`,size=40,color="#eef7f6",align="left",maxW=900}={}){fitText(g,t,font,size,maxW);g.fillStyle=color;g.textAlign=align;g.textBaseline="alphabetic";g.fillText(t,x,y)}
+function stChips(g,sp,x,y,maxW){let cx=x;g.font=`700 34px ${ZEN}`;
+  for(const k of sp){const w=g.measureText(k).width+48;if(cx+w>x+maxW)break;g.beginPath();g.roundRect(cx,y,w,58,29);g.fillStyle=SC[k]||"#ccc";g.fill();g.fillStyle="#121719";g.textAlign="left";g.fillText(k,cx+24,y+41);cx+=w+14}}
+function stFoot(g){
+  g.save();g.strokeStyle="#9fe3da";g.lineWidth=7;g.lineCap="round";const ox=540-150,oy=1560;
+  [[-26,0],[0,-6],[26,0]].forEach(([dx,dy])=>{g.beginPath();g.moveTo(ox+dx,oy-34+dy);g.bezierCurveTo(ox+dx-10,oy-24+dy,ox+dx+10,oy-14+dy,ox+dx,oy-4+dy);g.stroke()});
+  g.beginPath();g.arc(ox,oy+2,30,0.15*Math.PI,0.85*Math.PI);g.stroke();g.restore();
+  stText(g,"湯めぐりログ",ox+52,oy+16,{font:`900 $px ${ZEN}`,size:48});
+  stText(g,APP_URL.replace("https://","").replace(/\/$/,""),540,oy+78,{font:`500 $px ${INT}`,size:30,color:"#9fe3da",align:"center"});
+}
+async function storyRecord(x){
+  await storyFonts();const cs=springColors(x)||["#9fe3da","#7fc4e6"];const [c,g]=stBase(cs);const d=x.date.split("-");
+  stText(g,"温泉の記録",90,250,{size:38,color:"#9fe3da"});
+  stText(g,`${d[0]}年${+d[1]}月${+d[2]}日`,90,320,{font:`900 $px ${ZEN}`,size:60});
+  const X=90,Y=380,W=900,H=820+(+x.rate?110:0)+(x.src?70:0);stGlass(g,X,Y,W,H,cs);
+  stText(g,codeOf(x).replace(/&[^;]+;/g,""),X+60,Y+300,{font:`800 $px ${INT}`,size:200,maxW:780});
+  stText(g,x.name,X+60,Y+410,{font:`900 $px ${ZEN}`,size:84,maxW:780});
+  const sub=[x.pref,x.fac].filter(Boolean).join("・");if(sub)stText(g,sub,X+60,Y+472,{size:40,color:"#bfe0dc",maxW:780});
+  stChips(g,(x.sp||[]).slice(0,4),X+60,Y+510,780);
+  g.fillStyle="rgba(255,255,255,0.3)";for(let t=0;t<780;t+=18)g.fillRect(X+60+t,Y+620,9,3);
+  const lq=liquidOf(phOf(x,false))||"";
+  [["源泉温度",x.temp?num(x.temp)+"℃":"—"],["pH",x.ph?String(num(x.ph)??x.ph):"—"],["液性",lq||"—"]].forEach(([l,v],i)=>{const cx=X+60+i*270;
+    stText(g,l,cx,Y+690,{size:32,color:"#9cc6c1",maxW:250});stText(g,v,cx,Y+780,{font:`800 $px ${INT}`,size:72,maxW:250})});
+  if(+x.rate)stText(g,"★".repeat(+x.rate)+"☆".repeat(5-x.rate),X+60,Y+900,{font:`700 $px ${ZEN}`,size:60,color:"#f0a35e"});
+  if(x.src)stText(g,"源泉："+x.src,X+60,Y+H-60,{size:32,color:"#bfe0dc",maxW:780});
+  stFoot(g);return c;
+}
+async function storyYear(v,label){
+  await storyFonts();const s=stats(v);const own=SP.map(([k])=>k).filter(k=>s.sp.has(k));
+  const cs=own.length?own.map(k=>SC[k]):["#9fe3da","#7fc4e6","#4f93d6"];const [c,g]=stBase(cs);
+  stText(g,"湯めぐりのまとめ",90,250,{size:38,color:"#9fe3da"});
+  stText(g,label,90,325,{font:`900 $px ${ZEN}`,size:68});
+  const hi0=ext(v,"temp",1),lo0=ext(v,"ph",-1),cn0={};v.forEach(x=>cn0[x.name]=(cn0[x.name]||0)+1);const nRows=[hi0,lo0,Math.max(0,...Object.values(cn0))>1].filter(Boolean).length;
+  const X=90,Y=380,W=900,H=920+nRows*62;stGlass(g,X,Y,W,H,cs);
+  stText(g,String(s.n),X+60,Y+300,{font:`800 $px ${INT}`,size:230,maxW:400});g.font=`800 230px ${INT}`;const nw=g.measureText(String(s.n)).width;
+  stText(g,"回の入湯",X+80+nw,Y+300,{font:`700 $px ${ZEN}`,size:52,maxW:500});
+  const hrs=Math.round(s.mins/6)/10;
+  [["温泉地",s.on,""],["都道府県",s.pr.size,"/47"],["泉質",s.sp.size,"/10"],["入浴時間",hrs,"h"]].forEach(([l,n,u],i)=>{const cx=X+60+i*200,cy=Y+350;
+    g.beginPath();g.roundRect(cx,cy,180,150,28);g.fillStyle="rgba(10,44,46,0.35)";g.fill();
+    stText(g,String(n),cx+22,cy+82,{font:`800 $px ${INT}`,size:64,maxW:140});g.font=`800 64px ${INT}`;const w=g.measureText(String(n)).width;
+    if(u)stText(g,u,cx+26+w,cy+82,{font:`700 $px ${INT}`,size:30,color:"#bfe0dc",maxW:60});
+    stText(g,l,cx+22,cy+126,{size:28,color:"#bfe0dc",maxW:150})});
+  stText(g,"泉質コレクション",X+60,Y+590,{size:36});stText(g,`${own.length}/10`,X+W-60,Y+590,{font:`800 $px ${INT}`,size:40,color:"#f0d354",align:"right"});
+  SP.forEach(([k,col],i)=>{const cx=X+60+44+(i%5)*174,cy=Y+660+Math.floor(i/5)*130;g.beginPath();g.arc(cx,cy,40,0,Math.PI*2);
+    if(s.sp.has(k)){g.fillStyle=col;g.fill()}else{g.setLineDash([8,8]);g.strokeStyle="rgba(255,255,255,0.35)";g.lineWidth=3;g.stroke();g.setLineDash([])}
+    stText(g,k.replace(/温?泉$/,""),cx,cy+76,{size:22,color:s.sp.has(k)?"#eef7f6":"#7fa7a4",align:"center",maxW:160})});
+  const hi=ext(v,"temp",1),lo=ext(v,"ph",-1);const cnt={};v.forEach(x=>cnt[x.name]=(cnt[x.name]||0)+1);const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
+  const rows=[hi&&["最高の源泉温度",hi.val+"℃",hi.x.name],lo&&["いちばん酸性","pH "+lo.val,lo.x.name],top&&top[1]>1&&["よく行った温泉",top[1]+"回",top[0]]].filter(Boolean);
+  rows.forEach(([l,val,nm],i)=>{const cy=Y+950+i*62;stText(g,l,X+60,cy,{size:32,color:"#bfe0dc",maxW:300});stText(g,val,X+390,cy,{font:`800 $px ${INT}`,size:38,maxW:200});stText(g,nm,X+W-60,cy,{size:34,align:"right",maxW:280})});
+  stFoot(g);return c;
+}
+async function openStory(make,name,title){
+  $("det").onclick=null;
+  $("det").innerHTML=`<div class="grab"></div><div class="hd"><span style="width:60px"></span><h2>ストーリーで共有</h2><button id="dX">閉じる</button></div><div class="stp"><div class="stimg sk"></div></div><p class="note">画像を作っています…</p>`;
+  $("dX").onclick=closeDet;$("shDet").classList.add("open");$("det").scrollTop=0;
+  const cv=await make();const blob=await new Promise(r=>cv.toBlob(r,"image/png"));const url=URL.createObjectURL(blob);
+  const file=new File([blob],name,{type:"image/png"});const canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+  $("det").innerHTML=`<div class="grab"></div><div class="hd"><span style="width:60px"></span><h2>ストーリーで共有</h2><button id="dX">閉じる</button></div>
+  <div class="stp"><img class="stimg" src="${url}" alt="${esc(title)}のストーリー画像"></div>
+  ${canShare?`<button type="button" class="save" id="stShare">共有する（インスタを選ぶ）</button>`:""}
+  <a class="save sub2" id="stSave" href="${url}" download="${esc(name)}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">画像を保存</a>
+  <div class="pan stl"><b>インスタのストーリーに載せるには</b><ol><li>${canShare?"「共有する」からInstagramを選び、「ストーリーズ」を押します":"画像を保存して、インスタのストーリーで写真を選びます"}</li><li>スタンプの「リンク」で、アプリのURLを貼ると、見た人がそのまま開けます</li></ol>
+  <button type="button" class="pbtn" id="stCopy">アプリのURLをコピー</button></div>`;
+  $("dX").onclick=()=>{closeDet();URL.revokeObjectURL(url)};
+  if(canShare)$("stShare").onclick=async()=>{try{await navigator.share({files:[file],title})}catch(e){if(e.name!=="AbortError")toast("共有できませんでした。画像を保存してください")}};
+  $("stCopy").onclick=async()=>{try{await navigator.clipboard.writeText(APP_URL);toast("URLをコピーしました")}catch(e){toast(APP_URL)}};
+}
 let lastRank=null;
 function openDet(id,fromRank){
   $("det").onclick=null;
@@ -669,6 +762,7 @@ function openDet(id,fromRank){
   <div style="font-size:24px;font-weight:900;margin-top:6px">${esc(x.name)}</div><div class="tsub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}
   <div class="g"><div><small>源泉温度</small><b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></div><div><small>pH</small><b class="n">${esc(x.ph||"—")}</b></div><div><small>液性</small><b class="lq">${liqHtml(x)}</b></div><div><small>入浴</small><b class="n">${x.min?esc(x.min)+"分":"—"}</b></div></div>
   <div class="tst">${"★".repeat(+x.rate||0)}</div></div></div>
+  ${!x.owner?`<button type="button" class="shr" id="dShare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>ストーリーで共有</button>`:""}
   ${!guest()&&!String(x.id).startsWith("local-")?`<div class="dlk">${likeBtn(x.id)}<span data-lkn="${esc(x.id)}">${likeNames(x.id)||(x.owner?"":'<small class="lkn">フレンドが♨を付けると、ここに出ます</small>')}</span></div>`:""}
   ${x.spName||x.src||x.addr?`<div class="memo" style="white-space:normal">${x.spName?`<small style="color:var(--mut)">泉質名</small><br>${esc(x.spName)}<br>`:""}${x.src?`<small style="color:var(--mut)">源泉名</small><br>${esc(x.src)}<br>`:""}${x.addr?`<small style="color:var(--mut)">住所</small><br>${esc(x.addr)}`:""}</div>`:""}
   ${anaHtml(x.ana)}
@@ -677,6 +771,7 @@ function openDet(id,fromRank){
   ${x.memo?`<div class="memo">${esc(x.memo)}</div>`:""}
   ${ro?`<p class="note">${esc(x.ownerName||who?.name||"")}さんの記録です。メモは本人だけが見られます。</p>`:`<div class="act"><button id="dE">編集</button><button class="del" id="dD">削除</button></div>`}`;
   const tk=$("tkt");if(tk&&!RM.matches){const mv=e=>{const r=tk.getBoundingClientRect();tk.style.setProperty("--mx",((e.clientX-r.left)/r.width*100).toFixed(1)+"%");tk.style.setProperty("--my",((e.clientY-r.top)/r.height*100).toFixed(1)+"%")};tk.addEventListener("pointermove",mv);tk.addEventListener("pointerdown",mv)}
+  if($("dShare"))$("dShare").onclick=()=>openStory(()=>storyRecord(x),`yumeguri-${x.date}.png`,x.name);
   if(fromRank&&lastRank)$("dBack").onclick=()=>openRank(lastRank.k,lastRank.v);
   $("shDet").classList.add("open");
   $("dX").onclick=closeDet;

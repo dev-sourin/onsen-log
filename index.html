@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612220205">
+<link rel="stylesheet" href="styles.css?v=202612220209">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d3b3e;color:#eef7f6;transition:opacity .45s ease,visibility .45s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -128,6 +128,7 @@
 
 <section class="view" id="vPass" hidden>
 <div class="ptabs" id="ptabs"><button data-pt="ana" aria-pressed="true">分析</button><button data-pt="pts" aria-pressed="false">ポイント</button><button data-pt="set" aria-pressed="false">設定</button></div>
+<button type="button" class="shr wide" id="pShare" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span id="pShareL">まとめをストーリーで共有</span></button>
 <div id="pass"></div>
 <div id="pPts" hidden>
 <div class="guestbox" id="ptGuest" hidden><b>ログインすると使えます</b><p>AI検索・分析書の読み取りに使うポイントは、ログインした人に毎月配られます。</p><button class="save" type="button" id="ptLogin">Googleでログイン</button></div>
@@ -255,6 +256,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612220205"></script>
+<script type="module" src="app.js?v=202612220209"></script>
 </body>
 </html>

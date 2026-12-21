@@ -554,3 +554,11 @@ body:not(.cs-simple) .det .g{border-top-color:color-mix(in srgb,var(--ink) 18%,t
 
 .tk .r2 .lq{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:14px}
 .tk .r2 .lq i{width:8px;height:8px;border-radius:50%;flex:none}
+/* ストーリーで共有 */
+.shr{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border-radius:14px;background:var(--card);font-weight:800;margin-top:10px}
+.shr svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.shr.wide{margin:0 0 12px;background:linear-gradient(90deg,#f07a66,#f0a35e 50%,#f0d354);color:#121719}
+.stp{display:flex;justify-content:center;margin:6px 0 12px}
+.stimg{display:block;width:min(62vw,300px);aspect-ratio:9/16;height:auto;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.25)}
+.stl ol{margin:8px 0 10px;padding-left:20px;font-size:14px;line-height:1.7}
+.det .sub2{margin-top:8px;background:var(--card);color:var(--ink)}
