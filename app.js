@@ -70,8 +70,8 @@ let visits=[],isDemo=false,year="all",tab="log",editId=null,selSp=new Set(),rate
 function toast(t){const e=document.createElement("div");e.className="toast";e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
 
 // ---- data
-const fromRow=r=>({id:r.id,date:r.date,name:r.name,pref:r.pref||"",code:r.code||"",fac:r.fac||"",sp:r.sp||[],temp:r.temp||"",ph:r.ph||"",min:r.min??"",rate:r.rate||0,memo:r.memo||"",spName:r.sp_name||"",src:r.src||"",addr:r.addr||"",lat:r.lat,lng:r.lng});
-const toRow=x=>({date:x.date,name:x.name,pref:x.pref||null,code:x.code||null,fac:x.fac||null,sp:x.sp,temp:x.temp||null,ph:x.ph||null,min:x.min===""?null:parseInt(x.min)||null,rate:x.rate||null,memo:x.memo||null,sp_name:x.spName||null,src:x.src||null,addr:x.addr||null,lat:x.lat??null,lng:x.lng??null,updated_at:new Date().toISOString()});
+const fromRow=r=>({id:r.id,date:r.date,name:r.name,pref:r.pref||"",code:r.code||"",fac:r.fac||"",sp:r.sp||[],temp:r.temp||"",ph:r.ph||"",min:r.min??"",rate:r.rate||0,memo:r.memo||"",spName:r.sp_name||"",src:r.src||"",addr:r.addr||"",lat:r.lat,lng:r.lng,ana:r.analysis||{}});
+const toRow=x=>({date:x.date,name:x.name,pref:x.pref||null,code:x.code||null,fac:x.fac||null,sp:x.sp,temp:x.temp||null,ph:x.ph||null,min:x.min===""?null:parseInt(x.min)||null,rate:x.rate||null,memo:x.memo||null,sp_name:x.spName||null,src:x.src||null,addr:x.addr||null,lat:x.lat??null,lng:x.lng??null,analysis:x.ana||{},updated_at:new Date().toISOString()});
 async function loadVisits(){
   const {data,error}=await sb.from("visits").select("*").order("date",{ascending:false});
   if(error){toast("記録を読み込めませんでした");return}
@@ -123,12 +123,36 @@ function setTab(t){tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap",
 // ---- form
 function drawSp(){$("fSp").innerHTML=SP.map(([k,c])=>`<button type="button" data-sp="${k}" aria-pressed="${selSp.has(k)}" style="${selSp.has(k)?"background:"+c:""}">${k}</button>`).join("")}
 function drawRate(){$("fRate").innerHTML=[1,2,3,4,5].map(i=>`<button type="button" data-r="${i}" class="${i<=rate?"on":""}" aria-label="${i}つ星">★</button>`).join("")}
+// ---- 分析書の詳しい値
+const AK=["location","date","flow","flowNote","airTemp","tsm","color","clarity","taste","smell","liquid","osmotic","tclass","radon"];
+const AL={location:"湧出地",date:"分析年月日",flow:"湧出量",flowNote:"湧出の方法",airTemp:"気温",tsm:"溶存物質総量",color:"色",clarity:"清濁",taste:"味",smell:"臭い",liquid:"液性",osmotic:"浸透圧",tclass:"温度区分",radon:"ラドン"};
+const AU={flow:" L/分",airTemp:"℃",tsm:" mg/kg"};
+let ions={};
+// 環境省の鉱泉分析法指針の区分
+const liquidOf=ph=>ph==null?"":ph<3?"酸性":ph<6?"弱酸性":ph<7.5?"中性":ph<8.5?"弱アルカリ性":"アルカリ性";
+const tclassOf=t=>t==null?"":t<25?"冷鉱泉":t<34?"低温泉":t<42?"温泉":"高温泉";
+const osmoticOf=m=>m==null?"":m<8000?"低張性":m<10000?"等張性":"高張性";
+function drawIons(){
+  const g=[["cations","陽イオン"],["anions","陰イオン"],["free","遊離成分"]].filter(([k])=>ions[k]?.length);
+  $("a_ions").innerHTML=g.length?`<p class="f" style="margin-bottom:4px">主な成分（試料1kg中）</p>`+g.map(([k,l])=>`<div class="ion"><b>${l}</b>${ions[k].map(x=>`<span>${esc(x.n)} <i class="n">${esc(x.mg||"—")}</i>mg</span>`).join("")}</div>`).join("")+`<button type="button" class="gear" id="ionClr" style="color:var(--acc)">成分を消す</button>`:"";
+}
+function setAna(a,force){a=a||{};for(const k of AK)put("a_"+k,a[k],force);
+  for(const k of["cations","anions","free"])if(a[k]?.length&&(force||!ions[k]?.length))ions[k]=a[k];drawIons();
+  if(AK.some(k=>a[k])||Object.keys(ions).length)$("anaD").open=true}
+function getAna(){const a={};for(const k of AK){const v=$("a_"+k).value.trim();if(v)a[k]=v}
+  const ph=num($("fPh").value),t=num($("fTemp").value),m=num(a.tsm);
+  if(!a.liquid&&ph!=null)a.liquid=liquidOf(ph);if(!a.tclass&&t!=null)a.tclass=tclassOf(t);if(!a.osmotic&&m!=null)a.osmotic=osmoticOf(m);
+  for(const k of["cations","anions","free"])if(ions[k]?.length)a[k]=ions[k];return a}
+function anaHtml(a){a=a||{};const rows=AK.filter(k=>a[k]).map(k=>`<div><small>${AL[k]}</small><b>${esc(a[k])}${AU[k]&&/^[\d.〜\-約]+$/.test(a[k])?AU[k]:""}</b></div>`).join("");
+  const io=[["cations","陽イオン"],["anions","陰イオン"],["free","遊離成分"]].filter(([k])=>a[k]?.length).map(([k,l])=>`<div class="ion"><b>${l}</b>${a[k].map(x=>`<span>${esc(x.n)} <i class="n">${esc(x.mg||"—")}</i>mg</span>`).join("")}</div>`).join("");
+  return rows||io?`<div class="memo ana-v"><p class="mh" style="margin:0 0 8px">分析書のデータ</p><div class="ana-g">${rows}</div>${io}</div>`:""}
 function openForm(x){
   editId=x?x.id:null;$("fT").textContent=x?"記録を編集":"入湯を記録";
   $("fName").value=x?.name||"";$("fDate").value=x?.date||today();$("fPref").value=x?.pref||"";$("fCode").value=x?.code||"";$("fFac").value=x?.fac||"";
   $("fTemp").value=x?.temp||"";$("fPh").value=x?.ph||"";$("fMin").value=x?.min||"";$("fMemo").value=x?.memo||"";
   $("fSpName").value=x?.spName||"";$("fSrc").value=x?.src||"";$("fAddr").value=x?.addr||"";
   geo=x?.lat!=null?{lat:x.lat,lng:x.lng}:null;showGeo();$("moreD").open=!!(x?.spName||x?.src||x?.addr);
+  for(const k of AK)$("a_"+k).value="";ions={};setAna(x?.ana,true);$("anaD").open=!!(x&&Object.keys(x.ana||{}).length);
   selSp=new Set(x?.sp||[]);rate=+x?.rate||0;drawSp();drawRate();$("sug").innerHTML="";$("srcNote").textContent="";$("lookNote").textContent="";$("quotaNote").textContent="";
   $("shForm").classList.add("open");if(!x)setTimeout(()=>$("fName").focus(),50);
 }
@@ -139,10 +163,11 @@ function fill(o,src,force,note="srcNote"){
   if(o.s?.length){const s=o.s.filter(k=>SC[k]);if(s.length){selSp=new Set(s);drawSp()}}
   put("fTemp",o.t,force);put("fPh",o.ph,force);put("fSpName",o.sn,force);put("fSrc",o.src,force);put("fAddr",o.ad,force);
   if(o.sn||o.src||o.ad)$("moreD").open=true;
+  if(o.an)setAna(o.an,force);
   if(isFinite(o.la)&&isFinite(o.lo)&&o.la>20&&o.la<46&&o.lo>122&&o.lo<154&&(force||!geo)){geo={lat:+o.la,lng:+o.lo};showGeo()}
   $("sug").innerHTML="";$(note).innerHTML=src;
 }
-const facO=r=>({n:r.onsen,f:r.facility,p:r.pref,c:r.code,s:r.springs,t:r.temp,ph:r.ph,sn:r.spring_name,src:r.source,ad:r.address,la:r.lat,lo:r.lng});
+const facO=r=>({n:r.onsen,f:r.facility,p:r.pref,c:r.code,s:r.springs,t:r.temp,ph:r.ph,sn:r.spring_name,src:r.source,ad:r.address,la:r.lat,lo:r.lng,an:r.analysis});
 let sugT=0,sugQ="";
 function suggest(){
   clearTimeout(sugT);
@@ -211,7 +236,7 @@ async function scan(file){
 }
 async function save(e){
   e.preventDefault();
-  const x={date:$("fDate").value,name:$("fName").value.trim(),pref:$("fPref").value.trim(),code:$("fCode").value.trim().toUpperCase(),fac:$("fFac").value.trim(),sp:[...selSp],temp:$("fTemp").value.trim(),ph:$("fPh").value.trim(),min:$("fMin").value.trim(),rate,memo:$("fMemo").value.trim(),spName:$("fSpName").value.trim(),src:$("fSrc").value.trim(),addr:$("fAddr").value.trim(),lat:geo?geo.lat:null,lng:geo?geo.lng:null};
+  const x={date:$("fDate").value,name:$("fName").value.trim(),pref:$("fPref").value.trim(),code:$("fCode").value.trim().toUpperCase(),fac:$("fFac").value.trim(),sp:[...selSp],temp:$("fTemp").value.trim(),ph:$("fPh").value.trim(),min:$("fMin").value.trim(),rate,memo:$("fMemo").value.trim(),spName:$("fSpName").value.trim(),src:$("fSrc").value.trim(),addr:$("fAddr").value.trim(),lat:geo?geo.lat:null,lng:geo?geo.lng:null,ana:getAna()};
   if(!x.name||!x.date)return;
   const btn=e.submitter||$("form").querySelector(".save");btn.disabled=true;
   const q=editId?sb.from("visits").update(toRow(x)).eq("id",editId).select().single():sb.from("visits").insert(toRow(x)).select().single();
@@ -234,6 +259,7 @@ function openDet(id){
   <div class="g"><div><small>源泉温度</small><b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></div><div><small>pH</small><b class="n">${esc(x.ph||"—")}</b></div><div><small>入浴</small><b class="n">${x.min?esc(x.min)+"分":"—"}</b></div></div>
   <div style="margin-top:12px;color:var(--acc);font-size:20px">${"★".repeat(+x.rate||0)}</div></div>
   ${x.spName||x.src||x.addr?`<div class="memo" style="white-space:normal">${x.spName?`<small style="color:var(--mut)">泉質名</small><br>${esc(x.spName)}<br>`:""}${x.src?`<small style="color:var(--mut)">源泉名</small><br>${esc(x.src)}<br>`:""}${x.addr?`<small style="color:var(--mut)">住所</small><br>${esc(x.addr)}`:""}</div>`:""}
+  ${anaHtml(x.ana)}
   ${x.lat!=null?`<p class="note"><a href="https://www.google.com/maps/search/?api=1&query=${+x.lat},${+x.lng}" target="_blank" rel="noopener">Googleマップで開く</a></p>`:""}
   ${x.memo?`<div class="memo">${esc(x.memo)}</div>`:""}
   ${isDemo?'<p class="note">サンプルの記録です。</p>':`<div class="act"><button id="dE">編集</button><button class="del" id="dD">削除</button></div>`}`;
@@ -351,6 +377,7 @@ $("fName").addEventListener("input",suggest);$("fFac").addEventListener("input",
 $("sug").onclick=e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.f!=null){const r=shared[+b.dataset.f];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です。":"ほかの人が調べた結果です。",true);return}
   const o=D[+b.dataset.d];fill({...o,la:o.la,lo:o.lo},"温泉地としての代表的な泉質です。施設が決まったら「施設をWebで調べる」か「分析書を撮影して読む」で正確な値に置き換えられます。")};
+$("a_ions").onclick=e=>{if(e.target.id==="ionClr"){ions={};drawIons()}};
 $("fSp").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;const k=b.dataset.sp;selSp.has(k)?selSp.delete(k):selSp.add(k);drawSp()};
 $("fRate").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;rate=+b.dataset.r===rate?0:+b.dataset.r;drawRate()};
 $("form").addEventListener("submit",save);

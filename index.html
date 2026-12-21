@@ -96,6 +96,11 @@
 <label class="scan" id="scanL">分析書を撮影して読む<small>掲示の成分表から自動入力</small><input type="file" id="fScan" accept="image/*" hidden></label>
 </div>
 <p class="note" id="lookNote"></p><p class="note" id="quotaNote"></p>
+<details class="more" id="anaD"><summary>分析書の詳しい値（湧出量・色・成分など）</summary>
+<div class="ana-grid"><label class="f">湧出地<input class="in" id="a_location" placeholder=""></label><label class="f">分析年月日<input class="in" id="a_date" placeholder="例：2023年4月"></label><label class="f">湧出量 L/分<input class="in n" id="a_flow" placeholder="例：320"></label><label class="f">湧出の方法<input class="in" id="a_flowNote" placeholder="自噴・動力揚湯"></label><label class="f">気温 ℃<input class="in n" id="a_airTemp" placeholder=""></label><label class="f">溶存物質総量 mg/kg<input class="in n" id="a_tsm" placeholder="例：1820"></label><label class="f">色<input class="in" id="a_color" placeholder="無色・淡黄色"></label><label class="f">清濁<input class="in" id="a_clarity" placeholder="透明・微濁"></label><label class="f">味<input class="in" id="a_taste" placeholder="塩味・酸味"></label><label class="f">臭い<input class="in" id="a_smell" placeholder="硫化水素臭"></label><label class="f">液性<input class="in" id="a_liquid" placeholder="自動で入ります"></label><label class="f">浸透圧<input class="in" id="a_osmotic" placeholder="自動で入ります"></label><label class="f">温度区分<input class="in" id="a_tclass" placeholder="自動で入ります"></label><label class="f">ラドン<input class="in" id="a_radon" placeholder=""></label></div>
+<div id="a_ions"></div>
+<p class="note">液性・浸透圧・温度区分は、pH・源泉温度・溶存物質総量から自動で入ります。</p>
+</details>
 <details class="more" id="moreD"><summary>施設の詳細（源泉名・泉質名・住所）</summary>
 <label class="f">泉質名（分析書の表記）<input class="in" id="fSpName" placeholder="例：酸性・含硫黄-アルミニウム-硫酸塩・塩化物温泉"></label>
 <label class="f">源泉名<input class="in" id="fSrc" placeholder="例：湯畑源泉"></label>

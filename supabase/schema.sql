@@ -40,10 +40,12 @@ create table if not exists public.visits (
   sp text[] not null default '{}',
   temp text, ph text, min int, rate int, memo text,
   sp_name text, src text, addr text,
+  analysis jsonb not null default '{}',   -- 分析書の詳しい値（湧出量・色・成分など）
   lat double precision, lng double precision,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.visits add column if not exists analysis jsonb not null default '{}';
 create index if not exists visits_user_date on public.visits (user_id, date desc);
 alter table public.visits enable row level security;
 drop policy if exists "own visits" on public.visits;
@@ -58,12 +60,14 @@ create table if not exists public.facilities (
   pref text, code text, spring_name text,
   springs text[] not null default '{}',
   temp text, ph text, source text, address text,
+  analysis jsonb not null default '{}',
   lat double precision, lng double precision,
   sources jsonb not null default '[]',
   origin text not null default 'web',  -- web / scan
   created_by uuid references public.profiles(id) on delete set null,
   updated_at timestamptz not null default now()
 );
+alter table public.facilities add column if not exists analysis jsonb not null default '{}';
 create index if not exists facilities_onsen on public.facilities (onsen);
 alter table public.facilities enable row level security;
 drop policy if exists "facilities read" on public.facilities;

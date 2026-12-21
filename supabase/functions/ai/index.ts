@@ -10,6 +10,9 @@ const LIMITS: Record<string, { web: number; scan: number }> = {
   plus: { web: 100, scan: 300 },
 };
 const SP = ["単純温泉", "塩化物泉", "炭酸水素塩泉", "硫酸塩泉", "二酸化炭素泉", "含鉄泉", "酸性泉", "含よう素泉", "硫黄泉", "放射能泉"];
+// 温泉分析書から取りたい詳しい値（同じ1回の呼び出しで一緒に返してもらう）
+const ANA = `"analysis":{"location":"湧出地","date":"分析年月日","airTemp":"気温（数字のみ）","flow":"湧出量（L/分の数字のみ。自噴・動力などは flowNote へ）","flowNote":"自噴/動力揚湯など","color":"色","clarity":"清濁（透明・微濁など）","taste":"味","smell":"臭い","tsm":"溶存物質総量（mg/kgの数字のみ。ガス性のものを除く）","osmotic":"浸透圧（低張性/等張性/高張性）","liquid":"液性（酸性/弱酸性/中性/弱アルカリ性/アルカリ性）","tclass":"温度区分（冷鉱泉/低温泉/温泉/高温泉）","radon":"ラドン（数字と単位）","cations":[{"n":"ナトリウムイオン","mg":"数字"}],"anions":[{"n":"塩化物イオン","mg":"数字"}],"free":[{"n":"メタケイ酸","mg":"数字"}]}`;
+const ANA_NOTE = "analysis の陽イオン・陰イオン・遊離成分は試料1kg中のmgが多い順に最大6つずつ。書かれていない項目は空文字か空配列にし、推測しないこと。";
 const CLS = `springsは次の10分類の語だけを使う（泉質名から該当するものをすべて）: ${SP.join("、")}。`;
 
 const cors = {
@@ -29,6 +32,15 @@ function pickJson(text: string) {
   if (a < 0 || b < a) throw new Error("no json");
   return JSON.parse(text.slice(a, b + 1));
 }
+const ions = (a: unknown) => (Array.isArray(a) ? a : []).slice(0, 8).map((x: any) => ({ n: str(x?.n).slice(0, 30), mg: num(x?.mg) })).filter((x) => x.n);
+function cleanAna(a: any) {
+  if (!a || typeof a !== "object") return {};
+  const o: Record<string, unknown> = {};
+  for (const k of ["location", "date", "flowNote", "color", "clarity", "taste", "smell", "osmotic", "liquid", "tclass", "radon"]) { const v = str(a[k]).slice(0, 60); if (v) o[k] = v; }
+  for (const k of ["airTemp", "flow", "tsm"]) { const v = num(a[k]); if (v) o[k] = v; }
+  for (const k of ["cations", "anions", "free"]) { const v = ions(a[k]); if (v.length) o[k] = v; }
+  return o;
+}
 function clean(r: any) {
   const lat = parseFloat(r.lat), lng = parseFloat(r.lng);
   const ok = isFinite(lat) && isFinite(lng) && !(lat === 35.123 && lng === 139.123) && lat > 20 && lat < 46 && lng > 122 && lng < 154;
@@ -37,7 +49,7 @@ function clean(r: any) {
     code: str(r.code).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3),
     spring_name: str(r.springName), springs: (Array.isArray(r.springs) ? r.springs : []).map(String).filter((s: string) => SP.includes(s)),
     temp: num(r.temp), ph: num(r.ph), source: str(r.source), address: str(r.address),
-    lat: ok ? lat : null, lng: ok ? lng : null, note: str(r.note).slice(0, 80),
+    lat: ok ? lat : null, lng: ok ? lng : null, note: str(r.note).slice(0, 80), analysis: cleanAna(r.analysis),
     sources: (Array.isArray(r.sources) ? r.sources : []).filter((x: any) => /^https:\/\//.test(x?.url || "")).slice(0, 3).map((x: any) => ({ title: str(x.title), url: str(x.url) })),
   };
 }
@@ -58,7 +70,7 @@ const textOf = (d: any) => (d.content || []).filter((c: any) => c.type === "text
 
 async function claude(content: unknown, search: boolean) {
   const messages: any[] = [{ role: "user", content }];
-  const body: any = { model: MODEL, max_tokens: 2000, messages };
+  const body: any = { model: MODEL, max_tokens: 3000, messages };
   if (search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
   let d = await callApi(body);
   // Web検索が長いと途中で一旦止まる（pause_turn）ので、続きを頼む
@@ -125,12 +137,12 @@ Deno.serve(async (req) => {
       }
       if (count.web >= lim.web) return json({ error: "limit", quota }, 429);
       const prompt = facility
-        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
+        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
         : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
       const r = clean(await claude(prompt, true));
       await db.from("ai_usage").insert({ user_id: user.id, kind: "web" });
       count.web++;
-      const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, sources: r.sources, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
+      const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, analysis: r.analysis, sources: r.sources, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
       if (r.springs.length || r.spring_name || r.ph || r.temp) await db.from("facilities").upsert(row, { onConflict: "key", ignoreDuplicates: true });
       return json({ result: { ...row, note: r.note }, cached: false, quota: { ...quota, web: { used: count.web, limit: lim.web } } });
     }
@@ -141,14 +153,14 @@ Deno.serve(async (req) => {
       if (count.scan >= lim.scan) return json({ error: "limit", quota }, 429);
       const r = clean(await claude([
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
-        { type: "text", text: `この写真は日本の温泉の「温泉分析書（成分表）」です。書かれている値だけを読み取り、JSONだけを返してください。形式: {"facility":"施設名や申請者名（書かれていれば）","springName":"泉質名をそのまま","springs":[],"source":"源泉名","temp":"源泉温度（湧出地の泉温。数字のみ）","ph":"pH値（数字のみ）","address":"湧出地（書かれていれば）"}。${CLS}読めない項目は空文字にし、推測しないこと。分析書でなければ全項目を空にすること。` },
+        { type: "text", text: `この写真は日本の温泉の「温泉分析書（成分表）」です。書かれている値だけを読み取り、JSONだけを返してください。形式: {"facility":"施設名や申請者名（書かれていれば）","springName":"泉質名をそのまま","springs":[],"source":"源泉名","temp":"源泉温度（湧出地の泉温。数字のみ）","ph":"pH値（数字のみ）","address":"湧出地（書かれていれば）",${ANA}}。${CLS}${ANA_NOTE}読めない項目は空文字にし、推測しないこと。分析書でなければ全項目を空にすること。` },
       ], false));
       await db.from("ai_usage").insert({ user_id: user.id, kind: "scan" });
       count.scan++;
       // 施設名がわかっていれば、分析書の値をみんなのデータとして保存（Web検索の結果より優先）
-      if ((onsen || facility) && (r.spring_name || r.ph)) {
+      if ((onsen || facility) && (r.spring_name || r.ph || Object.keys(r.analysis).length)) {
         const key = norm(onsen) + "|" + norm(facility);
-        await db.from("facilities").upsert({ key, onsen, facility, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, origin: "scan", created_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "key" });
+        await db.from("facilities").upsert({ key, onsen, facility, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, analysis: r.analysis, origin: "scan", created_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "key" });
       }
       return json({ result: r, quota: { ...quota, scan: { used: count.scan, limit: lim.scan } } });
     }
