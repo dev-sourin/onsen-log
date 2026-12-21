@@ -231,3 +231,7 @@ input[type=date].in::-webkit-date-and-time-value{text-align:left}
 .gbar p{margin:0;flex:1;color:var(--mut)}
 .gbar button{background:var(--band);color:#eef7f6;font-weight:800;border-radius:10px;padding:0 12px;min-height:38px;white-space:nowrap}
 .gbar[hidden]{display:none}
+.ai-more{display:block;width:100%;margin-top:8px;min-height:44px;border-radius:12px;border:1px dashed var(--band);color:var(--ink);background:var(--card);font-weight:700;font-size:14px;padding:8px 12px;text-align:left}
+.ai-more small{display:block;font-weight:500;font-size:12px;color:var(--mut)}
+.ai-more[hidden]{display:none}
+.ai-more[aria-busy=true]{opacity:.5;pointer-events:none}

@@ -103,6 +103,23 @@ async function claude(content: unknown, search: boolean) {
   return withSources(await structured(`次の調査メモの内容を、指定の形式の項目にまとめてください。メモに無い値は空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${text.slice(0, 6000)}`));
 }
 
+// 保存済みの施設データ（old）の空いている項目だけを、AIの結果（add）で埋める。埋めた項目名も返す
+const LABEL: Record<string, string> = { spring_name: "泉質名", springs: "泉質", temp: "源泉温度", ph: "pH", source: "源泉名", address: "住所", pref: "都道府県", code: "略号", lat: "位置" };
+const blank = (v: unknown) => v == null || v === "" || (Array.isArray(v) && !v.length);
+export function fillBlanks(old: any, add: any) {
+  const patch: Record<string, unknown> = {}, filled: string[] = [];
+  for (const k of Object.keys(LABEL)) {
+    if (blank(old[k]) && !blank(add[k])) { patch[k] = add[k]; filled.push(LABEL[k]); if (k === "lat") patch.lng = add.lng; }
+  }
+  const a = { ...(old.analysis || {}) }; let na = 0;
+  for (const [k, v] of Object.entries(add.analysis || {})) if (blank(a[k]) && !blank(v)) { a[k] = v; na++; }
+  if (na) { patch.analysis = a; filled.push(`分析書の詳しい値${na}項目`); }
+  const urls = new Set((old.sources || []).map((x: any) => x.url));
+  const more = (add.sources || []).filter((x: any) => x.url && !urls.has(x.url));
+  if (more.length && filled.length) patch.sources = [...(old.sources || []), ...more].slice(0, 8);
+  return { patch, filled };
+}
+
 // 新しいAPIキー（sb_secret_…）だけのプロジェクトでも、昔の service_role キーのプロジェクトでも動くようにする
 function serverKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -157,7 +174,9 @@ Deno.serve(async (req) => {
       if (!onsen && !facility) return json({ error: "温泉名か施設名を入れてください" }, 400);
       const key = norm(onsen) + "|" + norm(facility);
       const { data: hit } = await db.from("facilities").select("*").eq("key", key).maybeSingle();
-      if (hit) {
+      // refresh: 保存済みの値があっても、AIで調べ直して足りない値を足す（ポイントは通常どおり使う）
+      const refresh = !!input.refresh && !!hit;
+      if (hit && !refresh) {
         await db.from("ai_usage").insert({ user_id: user.id, kind: "web", cached: true });
         return json({ result: hit, cached: true, quota });
       }
@@ -169,6 +188,12 @@ Deno.serve(async (req) => {
       const found = facility ? !!(r.springs.length || r.spring_name || r.ph || r.temp) : !!(r.springs.length || r.temp || r.ph || r.pref || r.lat);
       const counted = await record("web", found);
       const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, analysis: r.analysis, sources: r.sources, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
+      if (refresh) {
+        // すでに入っている値は書き換えず、空いているところだけAIの結果で埋める
+        const { patch, filled } = fillBlanks(hit, row);
+        if (filled.length) await db.from("facilities").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", hit.id);
+        return json({ result: { ...hit, ...patch, note: r.note }, cached: false, refreshed: true, filled, empty: !found, counted, quota: q() });
+      }
       if (r.springs.length || r.spring_name || r.ph || r.temp) await db.from("facilities").upsert(row, { onConflict: "key", ignoreDuplicates: true });
       return json({ result: { ...row, note: r.note }, cached: false, empty: !found, counted, quota: q() });
     }

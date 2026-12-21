@@ -182,7 +182,7 @@ function openForm(x){
   $("fSpName").value=x?.spName||"";$("fSrc").value=x?.src||"";$("fAddr").value=x?.addr||"";
   geo=x?.lat!=null?{lat:x.lat,lng:x.lng}:null;showGeo();$("moreD").open=!!(x?.spName||x?.src||x?.addr);
   for(const k of AK)$("a_"+k).value="";ions={};setAna(x?.ana,true);$("anaD").open=!!(x&&Object.keys(x.ana||{}).length);
-  selSp=new Set(x?.sp||[]);rate=+x?.rate||0;drawSp();drawRate();$("sug").innerHTML="";$("srcNote").textContent="";$("sugF").innerHTML="";$("lookNote").textContent="";$("quotaNote").textContent="";
+  selSp=new Set(x?.sp||[]);rate=+x?.rate||0;drawSp();drawRate();$("sug").innerHTML="";$("srcNote").textContent="";$("aiMore").hidden=true;$("sugF").innerHTML="";$("lookNote").textContent="";$("quotaNote").textContent="";
   $("shForm").classList.add("open");if(!x)setTimeout(()=>$("fName").focus(),50);
 }
 function showGeo(){$("geoNote").textContent=geo?`地図の位置：${(+geo.lat).toFixed(3)}, ${(+geo.lng).toFixed(3)}`:"位置がわからない記録は、地図では県の中心に表示されます。"}
@@ -268,14 +268,28 @@ function aiErr(e){
   if(e?.status===404||/not found/i.test(e?.error||""))return "AIの関数が見つかりません。Supabaseで関数名が ai になっているか確認してください。";
   return e?.error?`調べられませんでした（${e.error}）`:"調べられませんでした。手入力してください。";
 }
-async function lookup(){
+// 保存済みの値に足りないものがあれば、「AIで足りない値を調べる」を出す
+const missingOf=x=>[!(x.spring_name||(x.springs||[]).length)&&"泉質",!x.temp&&"源泉温度",!x.ph&&"pH"].filter(Boolean);
+function offerMore(x){
+  const m=missingOf(x),b=$("aiMore");
+  b.innerHTML=(m.length?`AIで足りない値を調べる（${m.join("・")}）`:"AIで調べ直す")+"<small>Web検索1回分のポイントを使います。わかった値はみんなのデータに足されます</small>";
+  b.hidden=false;
+}
+$("aiMore").onclick=()=>lookup(true);
+async function lookup(refresh=false){
+  $("aiMore").hidden=true;
   if(guest())return askLogin("AI検索を使うにはログインが必要です（無料で毎月使えます）。このブラウザに保存した記録は、そのままアカウントに移ります。");
   const q=$("fName").value.trim(),fac=$("fFac").value.trim();
   if(!q&&!fac){$("lookNote").textContent="温泉名か施設名を入れてください。";return}
-  const btn=$("webBtn2");btn.setAttribute("aria-busy","true");$("sug").innerHTML="";$("lookNote").textContent="調べています…（30秒ほど）";
+  const btn=refresh?$("aiMore"):$("webBtn2");btn.setAttribute("aria-busy","true");$("sug").innerHTML="";$("lookNote").textContent="調べています…（30秒ほど）";
   try{
-    const r=await callAI({mode:"web",onsen:q,facility:fac});
+    const r=await callAI({mode:"web",onsen:q,facility:fac,refresh});
     const x=r.result,src=srcLinks(x.sources);
+    if(r.refreshed){
+      fill(facO(x),r.filled?.length?`AIで調べて、${r.filled.join("・")}を足しました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。`+(src?`<br>出典：${src}`:""):`AIで調べましたが、新しくわかった値はありませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`,true,"lookNote");
+      $("quotaNote").textContent=quotaText(r.quota);btn.removeAttribute("aria-busy");return;
+    }
+    if(r.cached)offerMore(x);
     fill(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):r.empty?`泉質やpHの値は見つかりませんでした${r.counted?"":"（回数は使っていません）"}。分析書を撮ると読み取れます。`:"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
     $("quotaNote").textContent=quotaText(r.quota);
   }catch(e){$("lookNote").textContent=aiErr(e)}
@@ -489,11 +503,11 @@ $("webBtn2").onclick=lookup;$("fScan").onchange=e=>scan(e.target.files[0]);
 $("fX").onclick=()=>$("shForm").classList.remove("open");
 $("fName").addEventListener("input",suggest);$("fFac").addEventListener("input",suggestFac);$("fFac").addEventListener("focus",()=>{if(!$("fFac").value.trim()&&$("fName").value.trim())suggestFac()});
 $("sug").onclick=e=>{const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.f!=null){const r=shared[+b.dataset.f];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です。":"ほかの人が調べた結果です。",true);return}
+  if(b.dataset.f!=null){const r=shared[+b.dataset.f];offerMore(r);fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です。":"ほかの人が調べた結果です。",true);return}
   const o=D[+b.dataset.d];fill({...o,la:o.la,lo:o.lo},"温泉地としての代表的な泉質です。施設が決まったら「施設をAI検索で調べる」か「分析書を撮影して読む」で正確な値に置き換えられます。")};
 $("a_ions").onclick=e=>{if(e.target.id==="ionClr"){ions={};drawIons()}};
 $("sugF").onclick=e=>{const p=e.target.closest("[data-p]");if(p){$("fFac").value=p.dataset.p;$("sugF").innerHTML="";$("lookNote").textContent="「施設をAI検索で調べる」を押すと、この施設の泉質・pH・分析書の値が入ります。";return}
-  const b=e.target.closest("[data-g]");if(!b)return;const r=sharedF[+b.dataset.g];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。",true)};
+  const b=e.target.closest("[data-g]");if(!b)return;const r=sharedF[+b.dataset.g];offerMore(r);fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。",true)};
 $("fSp").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;const k=b.dataset.sp;selSp.has(k)?selSp.delete(k):selSp.add(k);drawSp()};
 $("fRate").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;rate=+b.dataset.r===rate?0:+b.dataset.r;drawRate()};
 $("form").addEventListener("submit",save);
