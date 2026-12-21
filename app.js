@@ -166,11 +166,18 @@ function srcLinks(arr){return(Array.isArray(arr)?arr:[]).filter(x=>/^https:\/\//
 function quotaText(q){return q?`今月の残り：Web検索 ${Math.max(0,q.web.limit-q.web.used)}回 ／ 分析書 ${Math.max(0,q.scan.limit-q.scan.used)}回`:""}
 async function callAI(body){
   const {data,error}=await sb.functions.invoke("ai",{body});
-  if(error){let j=null;try{j=await error.context.json()}catch(e){}throw j||{error:error.message}}
+  if(error){
+    const st=error.context?.status;let j=null,t="";
+    try{t=await error.context.text();j=JSON.parse(t)}catch(e){}
+    if(j&&(j.error||j.msg||j.message))throw{...j,error:j.error||j.msg||j.message,status:st};
+    throw{error:`${error.name||"エラー"}${st?"（"+st+"）":""}：${(t||error.message||"").slice(0,120)}`,status:st};
+  }
   return data;
 }
 function aiErr(e){
   if(e?.error==="limit")return `今月の無料回数を使い切りました。${quotaText(e.quota)}。来月1日に戻ります。`;
+  if(e?.status===401||/jwt/i.test(e?.error||""))return `AIの関数にログイン情報が通りませんでした（${e.error}）。SupabaseでAI関数の「Verify JWT」をオフにしてください。`;
+  if(e?.status===404||/not found/i.test(e?.error||""))return "AIの関数が見つかりません。Supabaseで関数名が ai になっているか確認してください。";
   return e?.error?`調べられませんでした（${e.error}）`:"調べられませんでした。手入力してください。";
 }
 async function lookup(){
