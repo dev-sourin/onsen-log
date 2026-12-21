@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612220147">
+<link rel="stylesheet" href="styles.css?v=202612220150">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d3b3e;color:#eef7f6;transition:opacity .45s ease,visibility .45s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -149,6 +149,12 @@
 </div>
 <div id="pSet" class="pset" hidden>
 <div class="guestbox" id="sGuest" hidden><b>ログインしていません</b><p>記録はこのブラウザだけに保存されています。ブラウザのデータを消したり機種を変えたりすると、記録が消えてしまいます。ログインすると記録がアカウントに移り、AI検索とフレンドも使えるようになります。</p><button class="save" id="sLogin" type="button">Googleでログインして保存する</button></div>
+<h3 class="sh3">表示</h3>
+<p class="note" style="margin:0 0 8px">ログのカードの見た目</p>
+<div class="seg" id="sCard" role="radiogroup" aria-label="ログのカードの見た目">
+<button type="button" role="radio" data-cs="wave" aria-checked="true"><span class="segp wave"></span>お湯の波</button>
+<button type="button" role="radio" data-cs="simple" aria-checked="false"><span class="segp"></span>シンプル</button>
+</div>
 <div id="sAcct">
 <h3 class="sh3">プロフィール</h3>
 <label class="f">表示名（フレンドに見えます）<input class="in" id="sName" maxlength="20"></label>
@@ -247,6 +253,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612220147"></script>
+<script type="module" src="app.js?v=202612220150"></script>
 </body>
 </html>

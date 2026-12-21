@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220147";
+const APP_V="202612220150";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -326,6 +326,12 @@ async function loadCodes(names){
   }
   render();
 }
+// ログのカードの見た目（設定で選べる：お湯の波／シンプル）
+const LS_CS="card-style";
+function applyCS(){const v=localStorage.getItem(LS_CS)||"wave";document.body.classList.toggle("cs-simple",v==="simple");
+  document.querySelectorAll("#sCard [data-cs]").forEach(b=>b.setAttribute("aria-checked",String(b.dataset.cs===v)))}
+$("sCard").onclick=e=>{const b=e.target.closest("[data-cs]");if(!b)return;localStorage.setItem(LS_CS,b.dataset.cs);applyCS()};
+applyCS();
 // カード上部の「お湯」：泉質の色。泉質が2つ以上ならグラデーション
 function liquid(x){
   const sp=[...new Set((x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])))].filter(k=>SC[k]);
