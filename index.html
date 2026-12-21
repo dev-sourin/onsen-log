@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612212043">
+<link rel="stylesheet" href="styles.css?v=202612212139">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d3b3e;color:#eef7f6;transition:opacity .45s ease,visibility .45s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -82,45 +82,67 @@
 </section>
 
 <section class="view" id="vFr" hidden>
+<div class="stories" id="stories" aria-label="フレンド"></div>
+<div class="ptabs" id="ftabs"><button data-ft="tl" aria-pressed="true">タイムライン</button><button data-ft="rk" aria-pressed="false">ランキング</button><button data-ft="mg" aria-pressed="false">フレンド<i class="dot" id="reqDot" hidden></i></button></div>
+<div id="fTl">
+<div id="notif"></div>
+<div id="feed"></div>
+<button type="button" class="more" id="feedMore" hidden>もっと見る</button>
+</div>
+<div id="fRk" hidden>
+<div class="pan"><h3>ランキング</h3><p class="s">名前を押すと、その人とくわしく比べられます。</p>
+<div class="met" id="met"></div><div id="board"></div><div id="cmp"></div></div>
+</div>
+<div id="fMg" hidden>
 <div class="fr-code"><div><small>あなたのフレンドコード</small><b class="n" id="myCode">------</b></div><button id="shareCode">送る</button></div>
-<div class="pan"><h3>フレンドを追加</h3><p class="s">友だちのコードを入れて申請します。相手が承認するとランキングに出ます。</p>
+<div class="pan"><h3>フレンドを追加</h3><p class="s">友だちのコードを入れて申請します。相手が承認するとフレンドになります。</p>
 <form class="addf" id="addF"><input class="in n" id="fCodeIn" maxlength="6" placeholder="ABC123" autocomplete="off" aria-label="フレンドコード"><button type="submit">申請</button></form>
 <p class="note" id="addMsg"></p><div id="reqs"></div></div>
-<div class="pan"><h3>フレンド</h3><p class="s">名前を押すと、その人のログ・地図・パスポートを見られます。</p><div id="frs"></div></div>
-<div class="pan"><h3>フレンドの最近の入湯</h3><div id="feed"></div></div>
-<div class="pan"><h3>ランキング</h3><p class="s">フレンドに見えるのは、温泉名・施設・日付・泉質・評価などです。メモは見えません。見せたくないときは、パスポートの「設定」でオフにできます。</p>
-<div class="met" id="met"></div><div id="board"></div><div id="cmp"></div></div>
+<div class="pan"><h3>フレンド <small class="cnt" id="frCnt"></small></h3><div id="frs"></div></div>
+<p class="note">フレンドに見えるのは、温泉名・施設・日付・泉質・評価などです。メモは見えません。見せたくないときは、パスポートの「設定」でオフにできます。</p>
+</div>
 </section>
 
 <section class="view" id="vPass" hidden>
-<div class="ptabs" id="ptabs"><button data-pt="ana" aria-pressed="true">分析</button><button data-pt="set" aria-pressed="false">設定</button></div>
+<div class="ptabs" id="ptabs"><button data-pt="ana" aria-pressed="true">分析</button><button data-pt="pts" aria-pressed="false">ポイント</button><button data-pt="set" aria-pressed="false">設定</button></div>
 <div id="pass"></div>
+<div id="pPts" hidden>
+<div class="guestbox" id="ptGuest" hidden><b>ログインすると使えます</b><p>AI検索・分析書の読み取りに使うポイントは、ログインした人に毎月配られます。</p><button class="save" type="button" id="ptLogin">Googleでログイン</button></div>
+<div id="ptBody">
+<div class="plan" id="planCard"></div>
+<div class="pan ptp"><h3>AIポイント</h3><div id="quota"><p class="note">読み込み中…</p></div></div>
+<div class="pan" id="bill" hidden><h3>ポイントを買う</h3>
+  <div class="buy">
+    <button class="buyb" id="bPack" type="button"><b>ポイントパック</b><span id="bPackD"></span><em id="bPackP"></em><small>1回払い・期限なし</small></button>
+    <button class="buyb" id="bPlus" type="button" hidden><b>plusプラン</b><span id="bPlusD"></span><em id="bPlusP"></em><small>毎月・いつでも解約できます</small></button>
+  </div>
+  <p class="note" id="billNote"></p>
+</div>
+<div class="pan"><h3>プロモーションコード</h3>
+<form class="promo" id="promoF"><input class="in" id="promoIn" placeholder="コードを入力" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32"><button class="pbtn" id="promoBtn" type="submit">使う</button></form>
+<p class="note" id="promoMsg" role="status"></p></div>
+<div class="pan"><h3>使用の推移</h3><p class="s">月ごとに使ったポイント</p><div id="usage"></div></div>
+<div class="pan"><h3>履歴</h3><div id="hist"></div><button type="button" class="more" id="histMore" hidden>もっと見る</button></div>
+<p class="note"><span id="ptNote"></span>すでに誰かが調べた施設や、何も見つからなかった回は減りません。月のポイントを使い切ると、追加したポイントから使います。</p>
+</div>
+</div>
 <div id="pSet" class="pset" hidden>
 <div class="guestbox" id="sGuest" hidden><b>ログインしていません</b><p>記録はこのブラウザだけに保存されています。ブラウザのデータを消したり機種を変えたりすると、記録が消えてしまいます。ログインすると記録がアカウントに移り、AI検索とフレンドも使えるようになります。</p><button class="save" id="sLogin" type="button">Googleでログインして保存する</button></div>
 <div id="sAcct">
+<h3 class="sh3">プロフィール</h3>
 <label class="f">表示名（フレンドに見えます）<input class="in" id="sName" maxlength="20"></label>
 <button class="save" id="sSave" type="button" style="margin-top:10px">名前を保存</button>
-<h3 style="margin:22px 0 0;font-size:16px">フレンドへの公開</h3>
+<h3 class="sh3">プライバシー</h3>
 <label class="sw"><input type="checkbox" id="sShare"><span>フレンドに記録（日付・温泉・施設・地図）を見せる<small>メモはいつも自分だけです。オフにすると、ランキングの数字だけが見えます。</small></span></label>
-<h3 style="margin:22px 0 0;font-size:16px">AIポイント <span class="plan-n" id="planName"></span></h3>
-<div class="quota" id="quota"><div><b class="n">—</b><small>残り</small></div><div><b class="n">—</b><small>Web検索 / 分析書</small></div></div>
-<p class="note"><span id="ptNote"></span>すでに誰かが調べた施設や、何も見つからなかった回は減りません。月のポイントを使い切ると、追加したポイントから使います。</p>
-<h3 style="margin:22px 0 0;font-size:16px">ポイントを増やす</h3>
-<div id="bill" hidden>
-  <div class="buy">
-    <button class="buyb" id="bPack" type="button"><b>ポイントパック</b><span id="bPackD"></span><em id="bPackP"></em><small>1回払い・期限なし</small></button>
-    <button class="buyb" id="bPlus" type="button"><b>plusプラン</b><span id="bPlusD"></span><em id="bPlusP"></em><small>毎月・いつでも解約できます</small></button>
-  </div>
-  <button class="save sub2" id="bManage" type="button" hidden>支払いの管理・解約</button>
-  <p class="note" id="billNote"></p>
-</div>
-<form class="promo" id="promoF"><input class="in" id="promoIn" placeholder="プロモーションコード" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32"><button class="pbtn" id="promoBtn" type="submit">使う</button></form>
-<p class="note" id="promoMsg" role="status"></p>
-</div>
-<p class="note"><a href="tokushoho.html">特定商取引法に基づく表記</a></p>
-<a class="save" id="sAdmin" href="admin.html" hidden style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:var(--band);color:#eef7f6">管理者ページ</a>
-<button class="save" id="sOut" type="button" style="background:var(--card);color:var(--ink)">ログアウト</button>
+
+<h3 class="sh3">アカウント</h3>
 <p class="note" id="sEmail"></p>
+<button type="button" class="lrow" id="sPts"><span>ポイントとプラン</span><small id="sPtsV"></small></button>
+</div>
+<h3 class="sh3">そのほか</h3>
+<a class="lrow" href="tokushoho.html"><span>特定商取引法に基づく表記</span></a>
+<a class="lrow" id="sAdmin" href="admin.html" hidden><span>管理者ページ</span></a>
+<button class="save" id="sOut" type="button" style="background:var(--card);color:var(--ink);margin-top:18px">ログアウト</button>
 </div>
 </section>
 </main>
@@ -204,6 +226,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612212043"></script>
+<script type="module" src="app.js?v=202612212139"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212043";
+const APP_V="202612212139";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -69,6 +69,7 @@ D.forEach(o=>{const g=LL[o.c];if(g){o.la=g[0];o.lo=g[1]}});
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const fmtMD=d=>{const p=String(d).split("-");return `${+p[1]}/${+p[2]}`};
 const num=s=>{const m=String(s??"").match(/-?\d+(\.\d+)?/);return m?parseFloat(m[0]):null};
 const str=v=>v==null?"":String(v).trim();
 
@@ -147,6 +148,7 @@ async function loadVisits(){
   loading=false;
   if(error){toast("記録を読み込めませんでした");render();hideSplash();return}
   visits=data.map(fromRow);render();hideSplash();loadCodes(visits.map(x=>x.name));
+  loadLikes(visits.slice(0,500).map(x=>x.id)).then(()=>{if(!who)render()});loadNotifs();
 }
 
 function shown(){isDemo=!!who;return (who?fv:visits).slice().sort((a,b)=>b.date.localeCompare(a.date))}
@@ -267,14 +269,18 @@ async function loadCodes(names){
 }
 function card(x){
   const d=x.date.split("-"),own=x.ownerName&&(!who||who.id!==x.owner)?`<span class="own">${esc(x.ownerName)}</span>`:"";
-  return `<button class="tk" data-id="${esc(x.id)}"><div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}${x.others?.length?`<span class="own" style="background:var(--card2);color:var(--mut)">源泉${x.others.length+1}</span>`:""}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
+  return `<button class="tk" data-id="${esc(x.id)}"><div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}${likes[x.id]?.n?`<span class="lkc">♨${likes[x.id].n}</span>`:""}${x.others?.length?`<span class="own" style="background:var(--card2);color:var(--mut)">源泉${x.others.length+1}</span>`:""}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
   <div class="r2"><span>日付<b class="n">${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>入浴<b class="n">${x.min?esc(x.min)+"分":"—"}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span></div></button>`;
 }
-function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr")loadFriends();if(t==="pass")setPT(pt)}
-// パスポートの中の「分析」「設定」
+function heroMode(){document.body.classList.toggle("hero-min",tab==="fr"||(tab==="pass"&&pt!=="ana"))}
+function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr"){loadFriends();if(ft==="tl")seenLikes()}heroMode();if(t==="pass")setPT(pt)}
+// パスポートの中の「分析」「ポイント」「設定」
 function setPT(k){
   pt=k;document.querySelectorAll("#ptabs [data-pt]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pt===k)));
-  $("pass").hidden=k!=="ana";$("pSet").hidden=k!=="set";if(k==="set")fillSet();
+  $("pass").hidden=k!=="ana";$("pPts").hidden=k!=="pts";$("pSet").hidden=k!=="set";
+  // 分析以外は自分のことなので、フレンドを見ていたら自分に戻す
+  if(k!=="ana"&&who)setWho(null);
+  if(k==="set")fillSet();if(k==="pts")fillPts();heroMode();
 }
 $("ptabs").onclick=e=>{const b=e.target.closest("[data-pt]");if(b)setPT(b.dataset.pt)};
 
@@ -564,13 +570,14 @@ async function del(id){
 let lastRank=null;
 function openDet(id,fromRank){
   $("det").onclick=null;
-  const x=shown().find(v=>v.id===id)||(fAll||[]).find(v=>v.id===id);if(!x)return;
+  const x=shown().find(v=>v.id===id)||(fAll||[]).find(v=>v.id===id)||visits.find(v=>v.id===id);if(!x)return;
   const ro=isDemo||!!x.owner;const d=x.date.split("-");
   $("det").innerHTML=`<div class="grab"></div><div class="hd">${fromRank&&lastRank?'<button id="dBack" class="back">‹ ランキング</button>':'<span style="width:60px"></span>'}<h2>入湯記録</h2><button id="dX">閉じる</button></div>
   <div class="tkt"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><span class="code n">${codeOf(x)}</span><span class="n" style="text-align:right;font-weight:700">${d[0]}<br>${+d[1]}月${+d[2]}日</span></div>
   <div style="font-size:24px;font-weight:900;margin-top:6px">${esc(x.name)}</div><div style="color:#bfe0dc;font-size:14px">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}
   <div class="g"><div><small>源泉温度</small><b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></div><div><small>pH</small><b class="n">${esc(x.ph||"—")}</b></div><div><small>入浴</small><b class="n">${x.min?esc(x.min)+"分":"—"}</b></div></div>
   <div style="margin-top:12px;color:var(--acc);font-size:20px">${"★".repeat(+x.rate||0)}</div></div>
+  ${!guest()&&!String(x.id).startsWith("local-")?`<div class="dlk">${likeBtn(x.id)}<span data-lkn="${esc(x.id)}">${likeNames(x.id)||(x.owner?"":'<small class="lkn">フレンドが♨を付けると、ここに出ます</small>')}</span></div>`:""}
   ${x.spName||x.src||x.addr?`<div class="memo" style="white-space:normal">${x.spName?`<small style="color:var(--mut)">泉質名</small><br>${esc(x.spName)}<br>`:""}${x.src?`<small style="color:var(--mut)">源泉名</small><br>${esc(x.src)}<br>`:""}${x.addr?`<small style="color:var(--mut)">住所</small><br>${esc(x.addr)}`:""}</div>`:""}
   ${anaHtml(x.ana)}
   ${(x.others||[]).map((o,i)=>`<div class="memo oth" style="white-space:normal"><small style="color:var(--mut)">源泉${i+2}${o.source?"："+esc(o.source):""}</small><br>${[o.temp?esc(o.temp)+"℃":"",o.ph?"pH "+esc(o.ph):""].filter(Boolean).join("・")||"—"}${o.spring_name?`<br>${esc(o.spring_name)}`:""}${chips(o.springs)}</div>${anaHtml(o.analysis)}`).join("")}
@@ -642,33 +649,120 @@ async function setWho(id){
   if(who?.id!==id)return;
   loading=false;
   if(error){toast("読み込めませんでした");render();return}
-  fv=(data||[]).map(fromF);render();loadCodes(fv.map(x=>x.name));
+  fv=(data||[]).map(fromF);render();loadCodes(fv.map(x=>x.name));loadLikes(fv.slice(0,500).map(x=>x.id)).then(()=>{if(who?.id===id)render()});
 }
 $("who").onclick=e=>{const b=e.target.closest("[data-w]");if(b)setWho(b.dataset.w||null)};
+// ---- フレンド（SNSのように：上に丸いアイコン、タイムライン、ランキング、フレンド管理）
+let ft="tl",feedN=15,likes={},notifs=[];
+const LSEEN="likes-seen";
+function avatar(name,id,cls=""){let h=2166136261;for(const c of String(id||name)+String(name)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}h=h%360;
+  return `<span class="av ${cls}" style="--h:${h}" aria-hidden="true">${esc(String(name||"?").trim().slice(0,1))}</span>`}
+const DAY=864e5;
+function ago(d){const n=Math.round((new Date(today()+"T00:00:00")-new Date(String(d).slice(0,10)+"T00:00:00"))/DAY);
+  return n<=0?"今日":n===1?"昨日":n<7?n+"日前":n<35?Math.floor(n/7)+"週間前":fmtMD(d)+(String(d).slice(0,4)!==today().slice(0,4)?"（"+String(d).slice(0,4)+"）":"")}
+function agoT(t){const m=Math.round((Date.now()-new Date(t))/6e4);return m<1?"たった今":m<60?m+"分前":m<1440?Math.floor(m/60)+"時間前":ago(new Date(t).toLocaleDateString("sv-SE"))}
+function setFT(k){ft=k;document.querySelectorAll("#ftabs [data-ft]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.ft===k)));
+  $("fTl").hidden=k!=="tl";$("fRk").hidden=k!=="rk";$("fMg").hidden=k!=="mg";if(k==="tl")seenLikes()}
+$("ftabs").onclick=e=>{const b=e.target.closest("[data-ft]");if(b)setFT(b.dataset.ft)};
 async function loadFriends(){
   if(guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");
   $("myCode").textContent=profile?.friend_code||"------";
-  if(!board.length){const c=`<div class="sk-card"><i class="sk sq"></i><div>${SK("50%")}${SK("80%",.8)}</div></div>`;$("frs").innerHTML=c+c;$("feed").innerHTML=c+c}
-  const [l,b,f]=await Promise.all([sb.rpc("friend_list"),sb.rpc("friend_board"),loadAllFriendVisits(true)]);
+  if(!board.length){const c=`<div class="sk-card"><i class="sk sq"></i><div>${SK("50%")}${SK("80%",.8)}</div></div>`;$("feed").innerHTML=c+c+c;$("stories").innerHTML=`<span class="st-i">${SK("56px",3.5)}</span>`.repeat(4)}
+  const [l,b]=await Promise.all([sb.rpc("friend_list"),sb.rpc("friend_board"),loadAllFriendVisits(true),loadNotifs()]);
   const list=l.data||[];board=b.data||[];drawWho();
-  $("reqs").innerHTML=list.filter(f=>f.status==="pending").map(f=>`<div class="req"><span>${esc(f.name)}${f.incoming?"さんから申請":"さんに申請中"}</span><div>${f.incoming?`<button class="ok" data-acc="${f.id}">承認</button><button data-rm="${f.id}">断る</button>`:`<button data-rm="${f.id}">取り消す</button>`}</div></div>`).join("");
-  drawFriends();drawFeed();drawBoard();
+  const inc=list.filter(f=>f.status==="pending"&&f.incoming);
+  $("reqs").innerHTML=list.filter(f=>f.status==="pending").map(f=>`<div class="req"><span>${avatar(f.name,f.id,"s")}${esc(f.name)}${f.incoming?"さんから申請":"さんに申請中"}</span><div>${f.incoming?`<button class="ok" data-acc="${f.id}">承認</button><button data-rm="${f.id}">断る</button>`:`<button data-rm="${f.id}">取り消す</button>`}</div></div>`).join("");
+  $("reqDot").hidden=!inc.length;
+  await loadLikes((fAll||[]).slice(0,300).map(x=>x.id));
+  drawStories();drawFeed();drawFriends();drawBoard();badge();
 }
-function drawFriends(){
-  const fr=board.filter(r=>!r.is_me);
-  $("frs").innerHTML=fr.length?fr.map(r=>`<div class="frc"><div class="frh"><b>${esc(r.name)}</b><small>${r.shares?(r.last_date?`最後の入湯 ${fmtMD(r.last_date)}`:"まだ記録なし"):"記録は非公開"}</small></div>
-    <div class="frn"><span><b class="n">${r.visits}</b>回</span><span><b class="n">${r.onsen}</b>温泉地</span><span><b class="n">${r.prefs}</b>県</span><span><b class="n">${r.springs}</b>/10泉質</span>${r.avg_rate?`<span>平均<b class="n">★${r.avg_rate}</b></span>`:""}</div>
-    ${r.shares?`<div class="fra"><button data-go="log" data-id="${r.id}">ログ</button><button data-go="map" data-id="${r.id}">地図</button><button data-go="pass" data-id="${r.id}">パスポート</button><button data-go="cmp" data-id="${r.id}">比べる</button></div>`:`<div class="fra"><button data-go="cmp" data-id="${r.id}">比べる</button></div>`}</div>`).join(""):'<p class="note">フレンドが承認すると、ここに出ます。</p>';
+// 上の丸いアイコン（1週間以内に入った人は輪が光る）
+function drawStories(){
+  const fr=board.filter(r=>!r.is_me).sort((a,b)=>String(b.last_date||"").localeCompare(String(a.last_date||"")));
+  const fresh=d=>d&&(Date.now()-new Date(d+"T00:00:00"))<7*DAY;
+  $("stories").innerHTML=`<button class="st-i" data-add="1"><span class="av add-av" aria-hidden="true">＋</span><small>追加</small></button>`+
+    fr.map(r=>`<button class="st-i${fresh(r.last_date)&&r.shares?" new":""}" data-fid="${r.id}">${avatar(r.name,r.id,"l")}<small>${esc(r.name)}</small></button>`).join("");
 }
-const fmtMD=d=>{const p=String(d).split("-");return `${+p[1]}/${+p[2]}`};
+$("stories").onclick=e=>{const b=e.target.closest(".st-i");if(!b)return;if(b.dataset.add){setFT("mg");$("fCodeIn").focus();return}if(b.dataset.fid)openFriend(b.dataset.fid)};
+// ♨（いいね）
+async function loadLikes(ids){
+  ids=ids.filter(id=>id&&!String(id).startsWith("local-"));if(!ids.length||guest())return;
+  const {data,error}=await sb.rpc("visit_likes",{ids});if(error)return;
+  for(const id of ids)likes[id]={n:0,mine:false,names:[]};
+  for(const r of data||[])likes[r.visit_id]={n:r.n,mine:r.mine,names:r.names||[]};
+}
+const likeBtn=(id)=>{const L=likes[id]||{n:0,mine:false};return `<button type="button" class="like" data-like="${esc(id)}" aria-pressed="${L.mine}" aria-label="♨を${L.mine?"外す":"付ける"}"><span class="lk">♨</span><b class="n">${L.n||""}</b></button>`};
+const likeNames=(id,mine)=>{const L=likes[id];if(!L?.n)return"";const ns=L.names.filter(n=>!(L.mine&&n===profile?.name));
+  const who=[L.mine?"あなた":null,...ns].filter(Boolean);return `<small class="lkn">${esc(who.slice(0,3).join("、"))}${who.length>3?` ほか${who.length-3}人`:""}が♨</small>`};
+async function toggleLike(id,btn){
+  if(guest())return;btn.disabled=true;
+  const {data,error}=await sb.rpc("toggle_like",{vid:id});btn.disabled=false;
+  if(error){toast(/010|function/.test(error.message)?"♨はまだ使えません（010のSQLを実行してください）":"付けられませんでした");return}
+  const L=likes[id]||{n:0,mine:false,names:[]};L.mine=data.liked;L.n=data.n;
+  if(profile?.name){L.names=L.names.filter(n=>n!==profile.name);if(L.mine)L.names.unshift(profile.name)}likes[id]=L;
+  document.querySelectorAll(`[data-like="${CSS.escape(id)}"]`).forEach(b=>{b.outerHTML=likeBtn(id)});
+  document.querySelectorAll(`[data-lkn="${CSS.escape(id)}"]`).forEach(e=>{e.innerHTML=likeNames(id)});
+  if(L.mine&&!RM.matches)document.querySelectorAll(`[data-like="${CSS.escape(id)}"] .lk`).forEach(e=>e.classList.add("pop"));
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-like]");if(b){e.stopPropagation();toggleLike(b.dataset.like,b)}},true);
+// 自分の記録に付いた♨（お知らせ）
+async function loadNotifs(){if(guest())return;const {data,error}=await sb.rpc("likes_received",{lim:30});notifs=error?[]:(data||[]);badge()}
+function badge(){const seen=+localStorage.getItem(LSEEN)||0;const n=notifs.filter(x=>new Date(x.created_at)>seen).length;
+  const dot=n>0||!$("reqDot").hidden;$("tFr").classList.toggle("has-dot",dot);return n}
+function seenLikes(){if(!notifs.length)return;const n=badge();drawNotif(n);setTimeout(()=>{localStorage.setItem(LSEEN,Date.now());badge()},1500)}
+function drawNotif(nNew){
+  const list=notifs.slice(0,nNew>3?nNew:3);
+  $("notif").innerHTML=list.length?`<div class="pan ntf"><h3>あなたの記録への♨${nNew?`<span class="new">${nNew}件の新着</span>`:""}</h3>${list.map((x,i)=>`<button class="nt${i<nNew?" fresh":""}" data-id="${esc(x.visit_id)}">${avatar(x.liker,x.liker,"s")}<span><b>${esc(x.liker)}</b>さんが <b>${esc(x.visit_name)}</b> に♨しました</span><small>${agoT(x.created_at)}</small></button>`).join("")}</div>`:"";
+}
+$("notif").onclick=e=>{const b=e.target.closest("[data-id]");if(b)openDet(b.dataset.id)};
+// タイムライン
 function drawFeed(){
-  const list=(fAll||[]).slice(0,20);
-  $("feed").innerHTML=list.length?`<div class="feed">${list.map(x=>`<button class="fi" data-id="${esc(x.id)}"><span class="fd n">${fmtMD(x.date)}</span><span><b>${esc(x.ownerName)}</b>さんが <b>${esc(x.name)}</b>${x.fac?`（${esc(x.fac)}）`:""}に入りました${x.rate?` <i>${"★".repeat(x.rate)}</i>`:""}${chips(x.sp)}</span></button>`).join("")}</div>`:'<p class="note">フレンドの記録がまだありません。</p>';
+  const all=fAll||[];const mine=new Set(visits.map(x=>nkey(x.name)));
+  // その人にとって初めての温泉地か
+  const firstOf={};for(const x of all.slice().sort((a,b)=>a.date.localeCompare(b.date))){const k=x.owner+"|"+nkey(x.name);if(!firstOf[k])firstOf[k]=x.id}
+  const list=all.slice(0,feedN);
+  $("feed").innerHTML=list.length?list.map(x=>{const d=x.date.split("-");
+    const tags=[firstOf[x.owner+"|"+nkey(x.name)]===x.id?'<span class="tg t1">はじめての温泉地</span>':"",mine.has(nkey(x.name))?'<span class="tg t2">あなたも入った</span>':'<span class="tg t3">あなたはまだ</span>'].join("");
+    return `<article class="post"><header><button class="ph" data-fid="${x.owner}">${avatar(x.ownerName,x.owner)}<span><b>${esc(x.ownerName)}</b><small>${ago(x.date)}${x.pref?"・"+esc(x.pref):""}</small></span></button></header>
+    <button class="pb" data-id="${esc(x.id)}"><span class="code n">${codeOf(x)}</span><span class="pm"><b>${esc(x.name)}</b><small>${esc(x.fac||"")}</small>${chips(x.sp)}</span></button>
+    <div class="pst"><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span><span class="n dt">${+d[1]}/${+d[2]}</span></div>
+    <div class="tags">${tags}</div>
+    <footer>${likeBtn(x.id)}<span data-lkn="${esc(x.id)}">${likeNames(x.id)}</span></footer></article>`}).join("")
+    :`<div class="empty first"><p><b>${board.some(r=>!r.is_me)?"フレンドの記録はまだありません":"フレンドを追加しよう"}</b></p><p>フレンドが温泉に入ると、ここに流れてきます。♨を付けて応援できます。</p><button class="save" type="button" id="goAdd">フレンドを追加</button></div>`;
+  $("feedMore").hidden=all.length<=feedN;
 }
-$("feed").onclick=e=>{const b=e.target.closest("[data-id]");if(b)openDet(b.dataset.id)};
-$("frs").onclick=e=>{const b=e.target.closest("[data-go]");if(!b)return;
-  if(b.dataset.go==="cmp"){pick=b.dataset.id;drawBoard();$("cmp").scrollIntoView({behavior:"smooth",block:"center"});return}
-  const go=b.dataset.go;setWho(b.dataset.id).then(()=>{});setTab(go);if(go==="pass")setPT("ana")};
+$("feed").onclick=e=>{if(e.target.id==="goAdd"){setFT("mg");$("fCodeIn").focus();return}
+  const f=e.target.closest("[data-fid]");if(f){openFriend(f.dataset.fid);return}const b=e.target.closest("[data-id]");if(b)openDet(b.dataset.id)};
+$("feedMore").onclick=async()=>{feedN+=15;await loadLikes((fAll||[]).slice(feedN-15,feedN).map(x=>x.id));drawFeed()};
+// フレンド管理の一覧
+function drawFriends(){
+  const fr=board.filter(r=>!r.is_me);$("frCnt").textContent=fr.length?fr.length+"人":"";
+  $("frs").innerHTML=fr.length?fr.map(r=>`<button class="frow" data-fid="${r.id}">${avatar(r.name,r.id)}<span><b>${esc(r.name)}</b><small>${r.shares?(r.last_date?`最後の入湯 ${ago(r.last_date)}`:"まだ記録なし"):"記録は非公開"}・${r.visits}回・${r.onsen}温泉地</small></span><i>›</i></button>`).join(""):'<p class="note">フレンドが承認すると、ここに出ます。</p>';
+}
+$("frs").onclick=e=>{const b=e.target.closest("[data-fid]");if(b)openFriend(b.dataset.fid)};
+// フレンドのプロフィール（インスタのプロフィールのように）
+function openFriend(id){
+  const r=board.find(x=>x.id===id);if(!r)return;const mine=board.find(x=>x.is_me);
+  const v=(fAll||[]).filter(x=>x.owner===id);
+  const myOn=new Set(visits.map(x=>nkey(x.name)));
+  const notYet=[...new Map(v.filter(x=>!myOn.has(nkey(x.name))).map(x=>[nkey(x.name),x])).values()];
+  const both=[...new Set(v.filter(x=>myOn.has(nkey(x.name))).map(x=>x.name))];
+  $("det").onclick=null;
+  $("det").innerHTML=`<div class="grab"></div><div class="hd"><span style="width:60px"></span><h2>プロフィール</h2><button id="dX">閉じる</button></div>
+  <div class="prof">${avatar(r.name,r.id,"xl")}<div><b>${esc(r.name)}</b><small>${r.shares?(r.last_date?`最後の入湯 ${ago(r.last_date)}`:"まだ記録なし"):"記録は非公開"}</small></div></div>
+  <div class="pnum"><div><b class="n">${r.visits}</b><small>入湯</small></div><div><b class="n">${r.onsen}</b><small>温泉地</small></div><div><b class="n">${r.prefs}</b><small>都道府県</small></div><div><b class="n">${r.springs}<span>/10</span></b><small>泉質</small></div>${r.avg_rate?`<div><b class="n">${r.avg_rate}</b><small>平均★</small></div>`:""}</div>
+  ${r.shares?`<div class="pgo"><button data-go="log">ログ</button><button data-go="map">地図</button><button data-go="pass">パスポート</button></div>`:""}
+  ${r.shares&&v.length?`<h3 class="sh3">最近の入湯</h3><div class="grid3">${v.slice(0,9).map(x=>`<button class="gi" data-id="${esc(x.id)}"><span class="code n">${codeOf(x)}</span><small>${esc(x.name)}</small><i class="n">${fmtMD(x.date)}</i></button>`).join("")}</div>`:""}
+  ${notYet.length?`<h3 class="sh3">あなたがまだ入っていない温泉 <small>${notYet.length}</small></h3><div class="cands">${notYet.slice(0,12).map(x=>`<button data-id="${esc(x.id)}">${esc(x.name)}${x.rate?` <i>${"★".repeat(x.rate)}</i>`:""}</button>`).join("")}</div>`:""}
+  ${both.length?`<h3 class="sh3">ふたりとも入った温泉</h3><p class="s">${both.slice(0,15).map(esc).join("、")}${both.length>15?` ほか${both.length-15}`:""}</p>`:""}
+  ${mine?`<details class="pcmp"><summary>くわしく比べる</summary>${cmpHtml(r,mine,false)}</details>`:""}
+  <button type="button" class="unf" data-unf="${r.id}">フレンドを解除</button>`;
+  $("dX").onclick=closeDet;
+  $("det").onclick=e=>{const g=e.target.closest("[data-go]");if(g){closeDet();const go=g.dataset.go;setWho(id);setTab(go);if(go==="pass")setPT("ana");return}
+    const u=e.target.closest("[data-unf]");if(u){if(u.dataset.armed){closeDet();setRel(id,false);return}u.dataset.armed=1;u.textContent="もう一度押すと解除します";return}
+    const b=e.target.closest("[data-id]");if(b)openDet(b.dataset.id)};
+  $("shDet").classList.add("open");$("det").scrollTop=0;
+}
 function drawBoard(){
   $("met").innerHTML=METS.map(([k,l])=>`<button data-m="${k}" aria-pressed="${k===metric}">${l}</button>`).join("");
   const rows=board.slice().sort((a,b)=>b[metric]-a[metric]),mx=Math.max(1,...rows.map(r=>r[metric]));
@@ -705,21 +799,72 @@ function fillSet(){
   if(guest())return;
   $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.endsWith("@users.onsen-log.app")?me.email.split("@")[0]:me.email}`:"";
   $("sAdmin").hidden=!profile?.is_admin;$("sShare").checked=profile?.share_log!==false;
-  $("promoMsg").textContent="";loadQuota();loadBill();
+  $("sPtsV").textContent=(quotaInfo?.plan||profile?.plan)==="plus"?"plusプラン":"無料プラン";
 }
+$("sPts").onclick=()=>setPT("pts");
+$("ptLogin").onclick=()=>askLogin(SAVE_MSG);
 $("sShare").onchange=async e=>{
   const v=e.target.checked;const {error}=await sb.from("profiles").update({share_log:v}).eq("id",me.id);
   if(error){e.target.checked=!v;toast("変えられませんでした（007のSQLは実行しましたか？）");return}
   profile.share_log=v;toast(v?"フレンドに記録を見せます":"フレンドには記録を見せません");
 };
-async function loadQuota(){
-  try{const q=(await callAI({mode:"quota"})).quota;
-    const n=left(q);
-    $("quota").innerHTML=`<div><b class="n">${n}<span class="u">pt</span></b><small>残り</small><small>今月 ${q.used}/${q.limit}pt${q.bonus>0?`・追加 ${q.bonus}pt`:""}</small></div><div><b class="n">${Math.floor(n/q.cost.web)}<span class="u">回</span> / ${Math.floor(n/q.cost.scan)}<span class="u">回</span></b><small>Web検索 / 分析書</small><small>どちらか一方だけ使った場合</small></div>`;
-    $("ptNote").textContent=`Web検索は1回${q.cost.web}pt、分析書の読み取りは1回${q.cost.scan}ptです。`;
-    $("planName").textContent=q.plan==="plus"?"plusプラン":"無料プラン";
-  }catch(e){}
+let quotaInfo=null,usageRows=[],creditRows=[],histN=15;
+async function fillPts(){
+  $("ptGuest").hidden=!guest();$("ptBody").hidden=guest();if(guest())return;
+  $("promoMsg").textContent="";
+  if(!quotaInfo)$("planCard").innerHTML=`<div class="plan">${SK("40%",1.4)}${SK("70%",.9)}</div>`;
+  await Promise.all([loadQuota(),loadBill(),loadUsage()]);drawPlan();
 }
+async function loadQuota(){
+  try{const q=(await callAI({mode:"quota"})).quota;quotaInfo=q;
+    const n=left(q),mLeft=Math.max(0,q.limit-q.used),d=new Date(),next=new Date(d.getFullYear(),d.getMonth()+1,1),days=Math.ceil((next-d)/DAY);
+    $("quota").innerHTML=`<div class="qbig"><b class="n">${n}<span class="u">pt</span></b><small>いま使えるポイント</small></div>
+    <div class="qbar" role="img" aria-label="今月のポイントの残り ${mLeft}/${q.limit}"><i style="width:${q.limit?mLeft/q.limit*100:0}%"></i>${q.bonus>0?`<i class="b" style="width:${Math.min(100,q.bonus/Math.max(q.limit,1)*100)}%"></i>`:""}</div>
+    <div class="qrow"><span><i class="lg"></i>今月のポイント</span><b class="n">${mLeft} / ${q.limit}pt</b></div>
+    <div class="qrow"><span><i class="lg b"></i>追加ポイント（期限なし）</span><b class="n">${Math.max(0,q.bonus||0)}pt</b></div>
+    <div class="qrow"><span>今月のポイントが戻る日</span><b>${next.getMonth()+1}月1日（あと${days}日）</b></div>
+    <div class="qrow"><span>目安</span><b>Web検索 ${Math.floor(n/q.cost.web)}回 / 分析書 ${Math.floor(n/q.cost.scan)}回</b></div>`;
+    $("ptNote").textContent=`Web検索は1回${q.cost.web}pt、分析書の読み取りは1回${q.cost.scan}ptです。`;
+  }catch(e){$("quota").innerHTML='<p class="note">ポイントを読み込めませんでした</p>'}
+}
+// いまのプラン
+function drawPlan(){
+  const b=billInfo,q=quotaInfo,plus=(b?.plan||q?.plan)==="plus";
+  $("planCard").className="plan"+(plus?" plus":"");
+  $("planCard").innerHTML=`<small>いまのプラン</small><b>${plus?"plusプラン":"無料プラン"}</b><span>毎月 ${q?.limit??(plus?200:30)}pt${plus&&b?.plan_until?`・次の更新 ${new Date(b.plan_until).toLocaleDateString("ja-JP")}`:""}</span>
+  ${b?.plan_status==="past_due"?'<p class="warn">支払いができていません。「支払いの管理」からカードを確認してください。</p>':""}
+  ${plus&&b?.can_manage?'<button type="button" id="bManage">支払いの管理・解約</button>':""}
+  ${!plus&&b?.enabled?`<button type="button" id="bUp">plusにする　${yen(b.plus.amount)}/月</button>`:""}
+  ${!plus&&b?.can_manage?'<button type="button" class="lnk" id="bManage">支払いの履歴・領収書</button>':""}
+  ${b?.test?'<em>テスト中：本物のカードでは支払えません</em>':""}`;
+  if($("bManage"))  if($("bUp"))$("bUp").onclick=e=>goBill({mode:"checkout",item:"plus"},e.currentTarget);
+  $("sPtsV").textContent=plus?"plusプラン":"無料プラン";
+}
+// 使用の推移と履歴
+async function loadUsage(){
+  const since=new Date();since.setMonth(since.getMonth()-5,1);since.setHours(0,0,0,0);
+  const [u,c]=await Promise.all([
+    sb.from("ai_usage").select("kind,cached,failed,pt,bonus_pt,created_at").eq("user_id",me.id).gte("created_at",since.toISOString()).order("created_at",{ascending:false}).limit(1000),
+    sb.from("credits").select("pt,reason,ref,created_at").eq("user_id",me.id).order("created_at",{ascending:false}).limit(200)]);
+  usageRows=u.data||[];creditRows=c.data||[];drawUsage();drawHist();
+}
+function drawUsage(){
+  const now=new Date(),ms=[];for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);ms.push({k:d.getFullYear()+"-"+(d.getMonth()+1),l:(d.getMonth()+1)+"月",m:0,b:0,web:0,scan:0})}
+  const by=Object.fromEntries(ms.map(x=>[x.k,x]));
+  for(const r of usageRows){const d=new Date(r.created_at),x=by[d.getFullYear()+"-"+(d.getMonth()+1)];if(!x)continue;x.m+=+r.pt||0;x.b+=+r.bonus_pt||0;if(!r.cached&&!r.failed)x[r.kind==="web"?"web":"scan"]++}
+  const mx=Math.max(1,...ms.map(x=>x.m+x.b)),cur=ms[5];
+  $("usage").innerHTML=`<div class="ubars">${ms.map((x,i)=>`<div class="ub${i===5?" now":""}"><b class="n">${x.m+x.b||""}</b><div class="col"><i class="b" style="height:${x.b/mx*100}%"></i><i style="height:${x.m/mx*100}%"></i></div><small>${x.l}</small></div>`).join("")}</div>
+  <div class="ulg"><span><i class="lg"></i>今月のポイント</span><span><i class="lg b"></i>追加ポイント</span></div>
+  <p class="s">今月は ${cur.m+cur.b}pt 使いました（Web検索 ${cur.web}回・分析書 ${cur.scan}回）</p>`;
+}
+const fmtT=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
+function drawHist(){
+  const rows=[...usageRows.map(r=>({t:r.created_at,l:r.kind==="web"?"Web検索":"分析書の読み取り",s:r.cached?"ほかの人が調べた結果を使ったので減りません":r.failed?"見つからなかったので減りません":(+r.bonus_pt?`追加ポイントから${r.bonus_pt}pt`:""),d:-((+r.pt||0)+(+r.bonus_pt||0))})),
+    ...creditRows.map(r=>({t:r.created_at,l:r.reason==="purchase"?"ポイントパックを購入":r.reason==="promo"?"プロモーションコード":"運営からのポイント",s:r.reason==="promo"?r.ref||"":"",d:+r.pt}))].sort((a,b)=>String(b.t).localeCompare(String(a.t)));
+  $("hist").innerHTML=rows.length?rows.slice(0,histN).map(r=>`<div class="hr"><span><b>${esc(r.l)}</b><small>${fmtT(r.t)}${r.s?"・"+esc(r.s):""}</small></span><b class="n ${r.d>0?"plus":r.d<0?"minus":""}">${r.d>0?"+":""}${r.d}pt</b></div>`).join(""):'<p class="note">まだ履歴はありません。</p>';
+  $("histMore").hidden=rows.length<=histN;
+}
+$("histMore").onclick=()=>{histN+=30;drawHist()};
 const yen=n=>"¥"+Number(n||0).toLocaleString("ja-JP");
 let billInfo=null;
 async function loadBill(){
@@ -728,8 +873,8 @@ async function loadBill(){
   const c=b.cost||{web:3,scan:1},ex=pt=>`Web検索なら${Math.floor(pt/c.web)}回、分析書なら${Math.floor(pt/c.scan)}回`;
   $("bPackD").textContent=`${b.pack.pt}pt（${ex(b.pack.pt)}）`;$("bPackP").textContent=yen(b.pack.amount);
   $("bPlusD").textContent=`毎月${b.plus.pt}pt（${ex(b.plus.pt)}）`;$("bPlusP").textContent=`${yen(b.plus.amount)}/月`;
-  const plus=b.plan==="plus";$("bPlus").hidden=plus;$("bManage").hidden=!b.can_manage;
-  $("billNote").textContent=(plus?`plusプランを使っています${b.plan_until?`（次の更新：${new Date(b.plan_until).toLocaleDateString("ja-JP")}）`:""}。`:"")+(b.plan_status==="past_due"?"支払いができていません。「支払いの管理」からカードを確認してください。":"")+(b.test?"【テスト中】本物のカードでは支払えません。":"");
+  $("bPlus").hidden=true; // plusプランは上の「いまのプラン」から申し込む
+  $("billNote").textContent=b.test?"テスト中：本物のカードでは支払えません。テスト用のカード番号 4242 4242 4242 4242 で試せます。":"";
 }
 async function goBill(body,btn){
   btn.setAttribute("aria-busy","true");
@@ -738,7 +883,6 @@ async function goBill(body,btn){
 }
 $("bPack").onclick=e=>goBill({mode:"checkout",item:"pack"},e.currentTarget);
 $("bPlus").onclick=e=>goBill({mode:"checkout",item:"plus"},e.currentTarget);
-$("bManage").onclick=e=>goBill({mode:"portal"},e.currentTarget);
 const PROMO_ERR={invalid:"コードが正しくないか、期限が切れています。",used:"このコードはもう使いました。",full:"このコードは利用できる人数に達しました。",too_many:"間違いが続いたので、1時間ほどしてからもう一度試してください。",login:"ログインしてください。"};
 $("promoF").onsubmit=async e=>{
   e.preventDefault();const code=$("promoIn").value.trim();if(!code)return;
@@ -747,7 +891,7 @@ $("promoF").onsubmit=async e=>{
   $("promoBtn").disabled=false;
   if(error||!data)return($("promoMsg").textContent="使えませんでした。時間をおいてもう一度試してください。");
   if(data.error)return($("promoMsg").textContent=PROMO_ERR[data.error]||"使えませんでした。");
-  $("promoIn").value="";$("promoMsg").textContent=`${data.pt}pt 追加しました`;loadQuota();
+  $("promoIn").value="";$("promoMsg").textContent=`${data.pt}pt 追加しました`;loadQuota();loadUsage();
 };
 // ---- map
 let gF=null,mapReady=null,G=null,proj,gRoot,gP,gD,zoom,curK=1,selName=null,cent={};
@@ -898,6 +1042,7 @@ async function enter(user){
   $("login").hidden=true;$("login").classList.remove("over");$("app").hidden=false;$("gBar").hidden=true;
   const {data}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();profile=data;
   loading=true;render();await migrateGuest();loadVisits();loadAnn();loadBoard();
+  if(afterPay){afterPay=false;setTab("pass");setPT("pts");setTimeout(()=>{if(pt==="pts")fillPts()},5000)}
 }
 // ---- お知らせ（管理者ページから出したもの。×を押した人には次のお知らせまで出さない）
 async function loadAnn(){
@@ -906,9 +1051,11 @@ async function loadAnn(){
   $("annT").textContent=n.body;$("ann").classList.toggle("warn",n.level==="warn");$("ann").hidden=false;
   $("annX").onclick=()=>{localStorage.setItem("ann-x",String(n.id));$("ann").hidden=true};
 }
+let afterPay=false;
 function paidReturn(){
   const p=new URLSearchParams(location.search).get("paid");if(!p)return;
   history.replaceState(null,"",location.pathname);
+  if(p!=="cancel")afterPay=true;
   if(p==="pack")toast("購入ありがとうございます。ポイントは数秒で増えます");
   else if(p==="plus")toast("plusプランへようこそ。数秒で反映されます");
 }

@@ -122,3 +122,10 @@ https://dev-sourin.github.io/onsen-log/admin.html
 - `config.js` の `SELLER` に、特定商取引法の表記に出す名前とメールアドレスを入れます（`tokushoho.html` に表示されます）。
 - Stripe でアカウントの本人確認を済ませ、本番モードで同じ商品・Webhook を作り直します。Secrets を本番の値（`sk_live_`・本番の価格ID・本番の `whsec_`）に入れ替えます。
 - 値段は Stripe で新しい価格を作り、Secrets の価格IDを入れ替えると変わります。アプリの表示も自動で変わります。
+
+## 追加のSQL（順番に、SQL Editor で1回ずつ実行）
+- `006_more_facilities.sql`：施設データの追加と、ログインしていない人も施設データを読めるようにする
+- `007_friend_share.sql`：フレンドの記録（ログ・地図）を見られるようにする
+- `008_multi_springs.sql`：1つの施設に複数の源泉を記録できるようにする
+- `009_onsen_codes.sql`：温泉地の3文字の略号をみんなで共有する台帳
+- `010_social.sql`：フレンドの記録に♨（いいね）を付ける・自分の記録に付いた♨のお知らせ
