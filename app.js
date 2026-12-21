@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212139";
+const APP_V="202612212220";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -837,7 +837,8 @@ function drawPlan(){
   ${!plus&&b?.enabled?`<button type="button" id="bUp">plusにする　${yen(b.plus.amount)}/月</button>`:""}
   ${!plus&&b?.can_manage?'<button type="button" class="lnk" id="bManage">支払いの履歴・領収書</button>':""}
   ${b?.test?'<em>テスト中：本物のカードでは支払えません</em>':""}`;
-  if($("bManage"))  if($("bUp"))$("bUp").onclick=e=>goBill({mode:"checkout",item:"plus"},e.currentTarget);
+  if($("bManage"))$("bManage").onclick=e=>goBill({mode:"portal"},e.currentTarget);
+  if($("bUp"))$("bUp").onclick=e=>goBill({mode:"checkout",item:"plus"},e.currentTarget);
   $("sPtsV").textContent=plus?"plusプラン":"無料プラン";
 }
 // 使用の推移と履歴

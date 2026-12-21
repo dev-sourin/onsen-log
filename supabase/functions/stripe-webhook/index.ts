@@ -86,11 +86,13 @@ export async function handle(event: any, db: any) {
 }
 
 async function applySub(sub: any, db: any, uid?: string) {
-  const live = ["active", "trialing", "past_due"].includes(sub.status);
+  // 一時停止中（カスタマーポータルの「一時停止」）は支払いが止まっているので、plusにしない
+  const paused = !!sub.pause_collection;
+  const live = ["active", "trialing", "past_due"].includes(sub.status) && !paused;
   const end = periodEnd(sub);
   const patch: Record<string, unknown> = {
     plan: live ? "plus" : "free",
-    plan_status: sub.status,
+    plan_status: paused ? "paused" : sub.status,
     plan_until: end ? new Date(end * 1000).toISOString() : null,
   };
   if (uid) await db.from("profiles").update({ ...patch, stripe_customer_id: sub.customer }).eq("id", uid);
