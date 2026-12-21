@@ -95,19 +95,22 @@ async function structured(content: unknown, maxTokens = 2500) {
 
 const RESULT_TOOL = { name: "result", description: "調べた・読み取った結果を、指示された形式の項目で返す", input_schema: { type: "object", additionalProperties: true } };
 const hasValues = (j: any) => !!(j && (j.springName || (Array.isArray(j.springs) && j.springs.length) || j.temp || j.ph));
-// どこで値が取れなかったかの記録（管理者の画面にだけ出す）
-let TRACE: string[] = [];
+// 1回の呼び出しごとの記録：どこで値が取れなかったか（管理者の画面にだけ出す）と、途中経過を画面に送る関数
+type Ctx = { trace: string[]; step: (k: string, text: string) => void };
+const noCtx = (): Ctx => ({ trace: [], step: () => {} });
 // 文章の中の、検索結果からの引用（cited_text）も集める。ここに実際の数値が書かれていることが多い
 const citesOf = (blocks: any[]) => [...new Set(blocks.filter((c: any) => c.type === "text").flatMap((c: any) => (c.citations || []).map((x: any) => x?.cited_text).filter(Boolean)))];
-async function claude(content: unknown, search: boolean) {
+async function claude(content: unknown, search: boolean, ctx: Ctx = noCtx()) {
   if (!search) return await structured(content);
   const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
   const messages: any[] = [{ role: "user", content }];
   const body: any = { model: MODEL, max_tokens: 3000, messages, tools };
+  ctx.step("search", "Web検索しています");
   let d = await callApi(body);
   const all: any[] = [...(d.content || [])];
   // Web検索が長いと途中で一旦止まる（pause_turn）ので、続きを頼む
   for (let i = 0; i < 3 && d.stop_reason === "pause_turn"; i++) {
+    ctx.step("search", "さらに検索しています");
     messages.push({ role: "assistant", content: d.content });
     d = await callApi({ ...body, messages });
     all.push(...(d.content || []));
@@ -115,30 +118,35 @@ async function claude(content: unknown, search: boolean) {
   const found = all.filter((c: any) => c.type === "web_search_tool_result" && Array.isArray(c.content))
     .flatMap((c: any) => c.content).filter((x: any) => x?.url).slice(0, 3).map((x: any) => ({ title: x.title || "", url: x.url }));
   const withSources = (j: any) => ((!Array.isArray(j?.sources) || !j.sources.length) && found.length ? { ...j, sources: found } : j);
-  TRACE.push(`検索${found.length}件・終了=${d.stop_reason}`);
+  ctx.trace.push(`検索${found.length}件・終了=${d.stop_reason}`);
+  const queries = all.filter((c: any) => c.type === "server_tool_use" && c.input?.query).map((c: any) => String(c.input.query)).slice(0, 3);
+  ctx.step("found", `${queries.length ? "「" + queries.join("」「") + "」で" : ""}検索しました（ページ${found.length}件）`);
+  ctx.step("read", "見つけたページから値を読み取っています");
   let j: any = null;
-  try { j = pickJson(textOf(d)); TRACE.push(hasValues(j) ? "1回目:値あり" : "1回目:JSONだが値が空"); } catch { TRACE.push("1回目:文章のみ"); }
+  try { j = pickJson(textOf(d)); ctx.trace.push(hasValues(j) ? "1回目:値あり" : "1回目:JSONだが値が空"); } catch { ctx.trace.push("1回目:文章のみ"); }
   if (hasValues(j)) return withSources(j);
+  ctx.step("retry", "値が足りないので、検索結果を読み直しています");
   // 2回目：同じ会話の中で「JSONだけで答え直して」と頼む（検索結果は会話に残っている）
   try {
     const d2 = await callApi({ ...body, messages: [...messages, { role: "assistant", content: d.content }, { role: "user", content:
       "ここまでの検索結果に書かれている値を使って、最初の指示の形式のJSONだけを返してください。検索結果に出てきた泉質名・源泉名・源泉温度・pH・分析書の値は省略せずに入れ、どこにも書かれていない項目だけを空にすること。説明文は不要です。" }] });
     all.push(...(d2.content || []));
     const j2 = pickJson(textOf(d2));
-    TRACE.push(hasValues(j2) ? "2回目:値あり" : "2回目:値が空");
+    ctx.trace.push(hasValues(j2) ? "2回目:値あり" : "2回目:値が空");
     if (hasValues(j2)) return withSources(j2);
     if (!j) j = j2;
-  } catch (e) { TRACE.push("2回目:失敗 " + String((e as Error)?.message || e).slice(0, 80)); }
+  } catch (e) { ctx.trace.push("2回目:失敗 " + String((e as Error)?.message || e).slice(0, 80)); }
   // 3回目：AIの文章と、検索結果からの引用をまとめて、決まった形に整理してもらう（検索なしで安い）
   const notes = all.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
   const cites = citesOf(all).join("\n");
-  TRACE.push(`引用${citesOf(all).length}件`);
+  ctx.trace.push(`引用${citesOf(all).length}件`);
   if (notes.trim() || cites.trim()) {
+    ctx.step("sort", "ページの抜粋から値を整理しています");
     try {
       const j3 = await structured(`次の調査メモと検索結果の抜粋に書かれている値を、指定の形式の項目にまとめてください。書かれている数値・泉質名・源泉名は省略せずに入れ、どこにも無い値だけ空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${notes.slice(0, 5000)}\n\n検索結果の抜粋:\n${cites.slice(0, 6000)}`);
-      TRACE.push(hasValues(j3) ? "3回目:値あり" : "3回目:値が空");
+      ctx.trace.push(hasValues(j3) ? "3回目:値あり" : "3回目:値が空");
       if (hasValues(j3) || !j) return withSources(j3);
-    } catch (e) { TRACE.push("3回目:失敗 " + String((e as Error)?.message || e).slice(0, 80)); }
+    } catch (e) { ctx.trace.push("3回目:失敗 " + String((e as Error)?.message || e).slice(0, 80)); }
   }
   return withSources(j || {});
 }
@@ -171,9 +179,7 @@ function serverKey() {
   throw new Error("サーバー用のキーが見つかりません");
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "method" }, 405);
+async function handle(req: Request, input: any, ctx: Ctx): Promise<Response> {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const db = createClient(url, serverKey(), { auth: { persistSession: false } });
@@ -182,8 +188,6 @@ Deno.serve(async (req) => {
     const { data: { user } } = token ? await db.auth.getUser(token) : { data: { user: null } };
     if (!user) return json({ error: "ログインしてください" }, 401);
 
-    TRACE = ["関数の版 2026-12-21c"];
-    const input = await req.json().catch(() => ({}));
     const mode = String(input.mode || "");
     const onsen = str(input.onsen), facility = str(input.facility);
 
@@ -214,6 +218,7 @@ Deno.serve(async (req) => {
     if (mode === "web") {
       if (!onsen && !facility) return json({ error: "温泉名か施設名を入れてください" }, 400);
       const key = norm(onsen) + "|" + norm(facility);
+      ctx.step("check", "みんなのデータを確認しています");
       const { data: hit } = await db.from("facilities").select("*").eq("key", key).maybeSingle();
       // refresh: 保存済みの値があっても、AIで調べ直して足りない値を足す（ポイントは通常どおり使う）
       const refresh = !!input.refresh && !!hit;
@@ -225,24 +230,26 @@ Deno.serve(async (req) => {
       const prompt = facility
         ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"others":[{"source":"2本目以降の源泉名","springName":"泉質名","springs":[],"temp":"源泉温度","ph":"pH"}],"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}この施設で使っている源泉が複数あるときは、主な1つを上の項目に、残りをすべて others に1つずつ入れること（1つだけなら others は空配列）。分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
         : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
-      const r = clean(await claude(prompt, true));
+      const r = clean(await claude(prompt, true, ctx));
       const found = facility ? !!(r.springs.length || r.spring_name || r.ph || r.temp) : !!(r.springs.length || r.temp || r.ph || r.pref || r.lat);
       const counted = await record("web", found);
+      if (found) ctx.step("save", "みんなのデータに保存しています");
       const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, analysis: r.analysis, sources: r.sources, others: r.others, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
       if (refresh) {
         // すでに入っている値は書き換えず、空いているところだけAIの結果で埋める
         const { patch, filled } = fillBlanks(hit, row);
         if (filled.length) await db.from("facilities").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", hit.id);
-        return json({ result: { ...hit, ...patch, note: r.note }, cached: false, refreshed: true, filled, empty: !found, counted, quota: q(), trace: TRACE });
+        return json({ result: { ...hit, ...patch, note: r.note }, cached: false, refreshed: true, filled, empty: !found, counted, quota: q(), trace: ctx.trace });
       }
       if (r.springs.length || r.spring_name || r.ph || r.temp) await db.from("facilities").upsert(row, { onConflict: "key", ignoreDuplicates: true });
-      return json({ result: { ...row, note: r.note }, cached: false, empty: !found, counted, quota: q(), trace: TRACE });
+      return json({ result: { ...row, note: r.note }, cached: false, empty: !found, counted, quota: q(), trace: ctx.trace });
     }
 
     if (mode === "scan") {
       const img = String(input.image || "");
       if (!img || img.length > 4_000_000) return json({ error: "画像が大きすぎるか、ありません" }, 400);
       if (!canUse("scan")) return json({ error: "limit", quota }, 429);
+      ctx.step("read", "分析書の写真を読み取っています");
       const r = clean(await claude([
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
         { type: "text", text: `この写真は日本の温泉の「温泉分析書（成分表）」です。書かれている値だけを読み取り、JSONだけを返してください。形式: {"facility":"施設名や申請者名（書かれていれば）","springName":"泉質名をそのまま","springs":[],"source":"源泉名","temp":"源泉温度（湧出地の泉温。数字のみ）","ph":"pH値（数字のみ）","address":"湧出地（書かれていれば）",${ANA}}。${CLS}${ANA_NOTE}読めない項目は空文字にし、推測しないこと。分析書でなければ全項目を空にすること。` },
@@ -250,6 +257,7 @@ Deno.serve(async (req) => {
       const hasAna = Object.values(r.analysis || {}).some((v: any) => (Array.isArray(v) ? v.length : !!v));
       const found = !!(r.spring_name || r.ph || r.temp || r.springs.length || hasAna);
       const counted = await record("scan", found);
+      if (found) ctx.step("save", "読み取った値を保存しています");
       // 施設名がわかっていれば、分析書の値をみんなのデータとして保存（Web検索の結果より優先）
       if ((onsen || facility) && (r.spring_name || r.ph || Object.keys(r.analysis).length)) {
         const key = norm(onsen) + "|" + norm(facility);
@@ -261,4 +269,26 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ error: String((e as Error)?.message || e) }, 500);
   }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+  const input = await req.json().catch(() => ({}));
+  const ctx: Ctx = { trace: ["関数の版 2026-12-21d"], step: () => {} };
+  if (!input.stream) return await handle(req, input, ctx);
+  // stream: 途中経過を1行ずつ送り、最後に結果（final）を送る
+  const enc = new TextEncoder();
+  const { readable, writable } = new TransformStream();
+  const w = writable.getWriter();
+  const send = (o: unknown) => w.write(enc.encode(JSON.stringify(o) + "\n")).catch(() => {});
+  ctx.step = (k, text) => { send({ step: k, text }); };
+  (async () => {
+    let res: Response;
+    try { res = await handle(req, input, ctx); } catch (e) { res = json({ error: String((e as Error)?.message || e) }, 500); }
+    const body = await res.json().catch(() => ({}));
+    await send({ final: true, status: res.status, body });
+    await w.close().catch(() => {});
+  })();
+  return new Response(readable, { headers: { ...cors, "Content-Type": "application/x-ndjson", "Cache-Control": "no-cache" } });
 });

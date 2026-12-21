@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612211647";
+const APP_V="202612211935";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -355,6 +355,47 @@ function srcLinks(arr){return(Array.isArray(arr)?arr:[]).filter(x=>/^https:\/\//
 const left=x=>Math.max(0,x.limit-x.used)+Math.max(0,x.bonus||0);
 function quotaText(q){return q&&q.cost?`AIポイントの残り ${left(q)}pt（Web検索は${q.cost.web}pt・分析書は${q.cost.scan}pt）`:""}
 const callAI=body=>callFn("ai",body);
+// ---- AIの途中経過を表示しながら呼ぶ（関数から1行ずつ届く進み具合を、そのまま見せる）
+const PROG={send:.06,check:.12,search:.3,found:.52,read:.62,retry:.74,sort:.84,save:.95};
+let progTimer=0;
+function progStart(first){
+  clearInterval(progTimer);
+  $("lookNote").innerHTML=`<div class="prog" role="status" aria-live="polite"><div class="pbar"><i id="progB"></i></div><ol id="progL"></ol><small id="progT">0秒</small></div>`;
+  const t0=Date.now();progTimer=setInterval(()=>{const t=$("progT");if(t)t.textContent=`${Math.round((Date.now()-t0)/1000)}秒`;else clearInterval(progTimer)},500);
+  progAdd("send",first);
+}
+function progAdd(k,text){
+  const l=$("progL");if(!l)return;
+  l.querySelectorAll("li.now").forEach(li=>li.className="ok");
+  l.insertAdjacentHTML("beforeend",`<li class="now">${esc(text)}</li>`);
+  const b=$("progB");if(b&&PROG[k])b.style.width=Math.max(parseFloat(b.style.width)||0,PROG[k]*100)+"%";
+}
+async function callAIProgress(body){
+  progStart(body.mode==="scan"?"写真を送っています":"AIに頼んでいます");
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    const r=await fetch(SUPABASE_URL.trim()+"/functions/v1/ai",{method:"POST",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+(session?.access_token||""),apikey:SUPABASE_ANON_KEY.trim()},
+      body:JSON.stringify({...body,stream:true})});
+    // 古い関数（途中経過を送らない版）やエラーのときは、ふつうのJSONで返ってくる
+    if(!(r.headers.get("content-type")||"").includes("ndjson")){
+      const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}
+      if(!r.ok)throw j&&(j.error||j.msg||j.message)?{...j,error:j.error||j.msg||j.message,status:r.status}:{error:`エラー（${r.status}）：${t.slice(0,120)}`,status:r.status};
+      return j;
+    }
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf="",fin=null;
+    for(;;){
+      const {value,done}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+        let o;try{o=JSON.parse(line)}catch(e){continue}
+        if(o.step)progAdd(o.step,o.text);if(o.final)fin=o}
+    }
+    if(!fin)throw{error:"途中で通信が切れました。もう一度試してください"};
+    if(fin.status>=400)throw{...(fin.body||{}),error:fin.body?.error||"エラー",status:fin.status};
+    return fin.body;
+  }finally{clearInterval(progTimer)}
+}
 async function callFn(name,body){
   const {data,error}=await sb.functions.invoke(name,{body});
   if(error){
@@ -390,9 +431,9 @@ async function lookup(refresh=false){
   if(guest())return askLogin("AI検索を使うにはログインが必要です（無料で毎月使えます）。このブラウザに保存した記録は、そのままアカウントに移ります。");
   const q=$("fName").value.trim(),fac=$("fFac").value.trim();
   if(!q&&!fac){$("lookNote").textContent="温泉名か施設名を入れてください。";return}
-  const btn=refresh?$("aiMore"):$("webBtn2");btn.setAttribute("aria-busy","true");$("sug").innerHTML="";$("lookNote").textContent="調べています…（30秒ほど）";
+  const btn=refresh?$("aiMore"):$("webBtn2");btn.setAttribute("aria-busy","true");$("sug").innerHTML="";
   try{
-    const r=await callAI({mode:"web",onsen:q,facility:fac,refresh});
+    const r=await callAIProgress({mode:"web",onsen:q,facility:fac,refresh});
     const x=r.result,src=srcLinks(x.sources);
     if(r.refreshed){
       applyAI(facO(x),r.filled?.length?`AIで調べて、${r.filled.join("・")}を足しました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。`+(src?`<br>出典：${src}`:""):`AIで調べましたが、新しくわかった値はありませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`,true,"lookNote");
@@ -414,7 +455,7 @@ async function scan(file){
   if(guest()){$("fScan").value="";return askLogin("分析書の読み取りを使うにはログインが必要です（無料で毎月使えます）。このブラウザに保存した記録は、そのままアカウントに移ります。")}$("scanL").setAttribute("aria-busy","true");$("lookNote").textContent="分析書を読み取っています…";
   try{
     const image=await shrink(file);
-    const r=await callAI({mode:"scan",image,onsen:$("fName").value.trim(),facility:$("fFac").value.trim()});
+    const r=await callAIProgress({mode:"scan",image,onsen:$("fName").value.trim(),facility:$("fFac").value.trim()});
     const x=r.result;
     if(r.empty||(!x.spring_name&&!x.temp&&!x.ph&&!(x.springs||[]).length))$("lookNote").textContent=`分析書の値を読み取れませんでした${r.counted===false?"（回数は使っていません）":""}。泉質・pHの欄が写るように撮り直してください。`;
     else{const o={...facO(x),n:"",f:""};fill(o,"分析書から読み取りました。数字が合っているか確認してください。",true,"lookNote");applyMk(markFor(o));setMk("fSp",has(o.s)?"hit":"miss");$("aiLegend").hidden=false;if(PER.some(id=>id.startsWith("a_")&&$(id).classList.contains("ai-hit")))$("anaD").open=true}
