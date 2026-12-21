@@ -394,19 +394,25 @@ async function boot(){
 }
 boot();
 
-// ---- iPhoneで初めて開いたとき：ホーム画面に追加する方法
+// ---- iPhone：Safari以外で開いたらSafariへ案内／Safariで初めて開いたらホーム画面への追加方法
 (function(){
   const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
   const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  if(!ios||standalone)return;
+  const url=location.origin+location.pathname;
+  // LINEの中のブラウザは公式のパラメータで外のブラウザへ
+  if(/Line\//.test(ua)&&!/openExternalBrowser=1/.test(location.search)){location.replace(url+"?openExternalBrowser=1");return}
+  const safari=/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Line\/|Instagram|FBAN|FBAV|Twitter|MicroMessenger/i.test(ua);
+  if(!safari){
+    $("toSafariBtn").href="x-safari-"+url;$("toSafari").hidden=false;
+    $("copyUrl").onclick=async()=>{try{await navigator.clipboard.writeText(url);toast("コピーしました。Safariに貼り付けて開いてください")}catch(e){toast(url)}};
+    return;
+  }
   let seen=false;try{seen=localStorage.getItem("a2hs-seen")==="1"}catch(e){}
-  if(!ios||standalone||seen)return;
-  const inApp=/Line\/|Instagram|FBAN|FBAV|Twitter|MicroMessenger/i.test(ua);
-  const safari=/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)&&!inApp;
-  $("a2hsBody").innerHTML=inApp
-    ?`<p>いまはアプリの中のブラウザで開いています。右上か右下の「…」から<b>「Safariで開く」</b>（または「ブラウザで開く」）を選んでから、もう一度この案内に沿って追加してください。</p>`
-    :`<ol><li>画面下の<b>共有ボタン</b>（四角から矢印が上に出たマーク）を押す。見当たらないときは「…」を押すと出てきます</li><li>メニューを下へ送って<b>「ホーム画面に追加」</b>を押す</li><li>右上の<b>「追加」</b>を押す</li></ol><p>ホーム画面にできた「湯めぐり」のアイコンから開くと、アプリのように全画面で使えます。${safari?"":"うまくいかないときは、Safariで開いてから試してください。"}</p>`;
+  if(seen)return;
+  $("a2hsBody").innerHTML=`<ol><li>画面下の<b>共有ボタン</b>（四角から矢印が上に出たマーク）を押す。見当たらないときは「…」を押すと出てきます</li><li>メニューを下へ送って<b>「ホーム画面に追加」</b>を押す</li><li>右上の<b>「追加」</b>を押す</li></ol><p>ホーム画面にできた「湯めぐり」のアイコンから開くと、アプリのように全画面で使えます。</p>`;
   $("a2hs").hidden=false;
-  const close=()=>{$("a2hs").hidden=true;try{localStorage.setItem("a2hs-seen","1")}catch(e){}};
-  $("a2hsX").onclick=close;$("a2hsLater").onclick=()=>{$("a2hs").hidden=true};
+  $("a2hsX").onclick=()=>{$("a2hs").hidden=true;try{localStorage.setItem("a2hs-seen","1")}catch(e){}};
+  $("a2hsLater").onclick=()=>{$("a2hs").hidden=true};
 })();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

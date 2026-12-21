@@ -171,3 +171,7 @@ label.f{display:block;margin-top:12px;font-size:13px;font-weight:700;color:var(-
 .a2hs-card h2{font-size:21px;line-height:1.35;margin:12px 0 8px;font-weight:900}
 .a2hs-card ol{padding-left:1.3em;margin:8px 0}.a2hs-card li{margin:6px 0}
 .a2hs-card p{font-size:14px;color:var(--mut);margin:8px 0}
+.tosafari{background:#eef7f6;color:#121719;border-radius:18px;padding:16px;margin-bottom:22px}
+.tosafari p{color:#3b4649;margin:0 0 12px;font-size:14px}.tosafari p b{color:#121719;font-size:17px}
+.tosafari a.save{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:0}
+.tosafari .gear{color:#3b4649;width:100%}
