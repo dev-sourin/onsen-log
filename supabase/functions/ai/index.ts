@@ -24,13 +24,14 @@ const str = (v: unknown) => (v == null ? "" : String(v).trim()).slice(0, 300);
 const num = (v: unknown) => str(v).replace(/[^\d.〜~\-約]/g, "").replace(/~/g, "〜").slice(0, 20);
 
 function pickJson(text: string) {
+  text = text.replace(/```(?:json)?/g, "");
   const a = text.indexOf("{"), b = text.lastIndexOf("}");
   if (a < 0 || b < a) throw new Error("no json");
   return JSON.parse(text.slice(a, b + 1));
 }
 function clean(r: any) {
   const lat = parseFloat(r.lat), lng = parseFloat(r.lng);
-  const ok = isFinite(lat) && isFinite(lng) && lat > 20 && lat < 46 && lng > 122 && lng < 154;
+  const ok = isFinite(lat) && isFinite(lng) && !(lat === 35.123 && lng === 139.123) && lat > 20 && lat < 46 && lng > 122 && lng < 154;
   return {
     onsen: str(r.name), facility: str(r.facility), pref: str(r.pref).replace(/[県府都]$/, ""),
     code: str(r.code).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3),
@@ -41,11 +42,9 @@ function clean(r: any) {
   };
 }
 
-async function claude(content: unknown, search: boolean) {
+async function callApi(body: any) {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("ANTHROPIC_API_KEY が設定されていません");
-  const body: any = { model: MODEL, max_tokens: 1200, messages: [{ role: "user", content }] };
-  if (search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -53,8 +52,31 @@ async function claude(content: unknown, search: boolean) {
   });
   const d = await r.json();
   if (!r.ok) throw new Error(d?.error?.message || "AIの呼び出しに失敗しました");
-  const text = (d.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
-  return pickJson(text);
+  return d;
+}
+const textOf = (d: any) => (d.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
+
+async function claude(content: unknown, search: boolean) {
+  const messages: any[] = [{ role: "user", content }];
+  const body: any = { model: MODEL, max_tokens: 2000, messages };
+  if (search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
+  let d = await callApi(body);
+  // Web検索が長いと途中で一旦止まる（pause_turn）ので、続きを頼む
+  for (let i = 0; i < 3 && d.stop_reason === "pause_turn"; i++) {
+    messages.push({ role: "assistant", content: d.content });
+    d = await callApi({ ...body, messages });
+  }
+  const text = textOf(d);
+  const found = (d.content || []).filter((c: any) => c.type === "web_search_tool_result" && Array.isArray(c.content))
+    .flatMap((c: any) => c.content).filter((x: any) => x?.url).slice(0, 3).map((x: any) => ({ title: x.title || "", url: x.url }));
+  const withSources = (j: any) => ((!Array.isArray(j.sources) || !j.sources.length) && found.length ? { ...j, sources: found } : j);
+  try { return withSources(pickJson(text)); } catch { /* 下でJSONだけ書き直してもらう */ }
+  // 調べた結果が文章で返ってきたときは、検索なしでJSONにまとめ直してもらう（安い）
+  const fix = await callApi({
+    model: MODEL, max_tokens: 1200,
+    messages: [{ role: "user", content: `次の調査メモを、指定の形式のJSONだけにまとめてください。前置きや説明、コードブロックの記号は書かないこと。メモに無い値は空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${text.slice(0, 6000)}` }],
+  });
+  return withSources(pickJson(textOf(fix)));
 }
 
 // 新しいAPIキー（sb_secret_…）だけのプロジェクトでも、昔の service_role キーのプロジェクトでも動くようにする
@@ -103,8 +125,8 @@ Deno.serve(async (req) => {
       }
       if (count.web >= lim.web) return json({ error: "limit", quota }, 429);
       const prompt = facility
-        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":緯度,"lng":経度,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。緯度経度がわからなければnull。`
-        : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":温泉街の緯度,"lng":経度,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}わからない項目は空文字か空配列にし、推測で埋めないこと。`;
+        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
+        : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
       const r = clean(await claude(prompt, true));
       await db.from("ai_usage").insert({ user_id: user.id, kind: "web" });
       count.web++;
