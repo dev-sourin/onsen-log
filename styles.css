@@ -522,3 +522,9 @@ body.cs-simple .liq{display:none}
 .seg button[aria-checked=true]{border-color:var(--band);background:var(--card)}
 .segp{display:block;width:100%;height:34px;border-radius:8px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
 .segp.wave{background:linear-gradient(90deg,#f07a66,#f0d354,#7fc4e6) top/100% 10px no-repeat,var(--card)}
+.lsbtn{display:inline-flex;align-items:center;justify-content:center;width:46px;min-height:46px;border-radius:14px;background:var(--card);flex:none}
+.lsbtn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;color:var(--mut)}
+.lsbtn[aria-expanded=true]{background:var(--band)}.lsbtn[aria-expanded=true] svg{color:#9fe3da}
+.lsrch{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.lsrch .in{flex:1;margin:0}
+.lsrch button{min-height:44px;padding:0 10px;font-weight:800;color:var(--mut);font-size:14px}

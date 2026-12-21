@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612220150">
+<link rel="stylesheet" href="styles.css?v=202612220152">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d3b3e;color:#eef7f6;transition:opacity .45s ease,visibility .45s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -81,8 +81,10 @@
 <option value="phLo">pHが低い順（酸性から）</option><option value="phHi">pHが高い順（アルカリ性から）</option>
 <option value="rate">評価が高い順</option>
 </select></label>
+<button type="button" class="lsbtn" id="lSbtn" aria-expanded="false" aria-controls="lSrch" aria-label="ログを検索"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
 <button type="button" class="lfbtn" id="lFbtn" aria-expanded="false" aria-controls="lFil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>絞り込み<b class="n" id="lFn" hidden></b></button>
 </div>
+<div class="lsrch" id="lSrch" hidden><input class="in" id="lQ" type="search" placeholder="温泉名・施設・県・泉質・メモで検索" autocomplete="off" enterkeyhint="search" aria-label="ログを検索"><button type="button" id="lQx" aria-label="検索をやめる">閉じる</button></div>
 <div class="lfil" id="lFil" hidden>
 <label>地方<select id="fReg"></select></label>
 <label>泉質<select id="fSpq"></select></label>
@@ -253,6 +255,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612220150"></script>
+<script type="module" src="app.js?v=202612220152"></script>
 </body>
 </html>

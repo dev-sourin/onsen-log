@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220150";
+const APP_V="202612220152";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -189,13 +189,16 @@ function render(){
 // ---- ログの並び替え・絞り込み
 const LS_SORT="log-sort";
 let lSort=localStorage.getItem(LS_SORT)||"new";
-const LF={reg:"",spq:"",sea:"",tc:"",phc:"",on(){return!!(this.reg||this.spq||this.sea||this.tc||this.phc)}};
+const LF={reg:"",spq:"",sea:"",tc:"",phc:"",q:"",on(){return!!(this.reg||this.spq||this.sea||this.tc||this.phc||this.q)}};
+const kana=t=>String(t||"").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 const regOf=x=>{const i=PREFS.indexOf(x.pref);return i<0?null:REG.findIndex(r=>i>=r[1]&&i<r[2])};
 const tempOf=(x,hi)=>{const a=[x.temp,...(x.others||[]).map(o=>o.temp)].map(num).filter(n=>n!=null);return a.length?(hi?Math.max(...a):Math.min(...a)):null};
 const phOf=(x,hi)=>{const a=[x.ph,...(x.others||[]).map(o=>o.ph)].map(num).filter(n=>n!=null);return a.length?(hi?Math.max(...a):Math.min(...a)):null};
 const SEA={spring:[3,4,5],summer:[6,7,8],autumn:[9,10,11],winter:[12,1,2]};
 function lfilter(v){
+  const qs=kana(LF.q).split(/\s+/).filter(Boolean);
   return v.filter(x=>{
+    if(qs.length){const t=kana([x.name,x.fac,x.pref,x.code,codes[nkey(x.name)],x.memo,x.src,x.spName,...(x.sp||[]),...(x.others||[]).flatMap(o=>[o.source,o.spring_name,...(o.springs||[])])].filter(Boolean).join(" "));if(!qs.every(q=>t.includes(q)))return false}
     if(LF.reg!==""&&regOf(x)!==+LF.reg)return false;
     if(LF.spq&&!(x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])).includes(LF.spq))return false;
     if(LF.sea&&!SEA[LF.sea].includes(+x.date.slice(5,7)))return false;
@@ -239,6 +242,10 @@ function fillLF(){
   $("fTc").innerHTML='<option value="">すべて</option>'+TC.map((r,i)=>`<option value="${i}">${r[0]}（${r[1]}）</option>`).join("")+'<option value="none">未入力</option>';
   $("fPhc").innerHTML='<option value="">すべて</option>'+PHC.map((r,i)=>`<option value="${i}">${r[0]}（${r[1]}）</option>`).join("")+'<option value="none">未入力</option>';
 }
+$("lSbtn").onclick=()=>{const o=$("lSrch").hidden;$("lSrch").hidden=!o;$("lSbtn").setAttribute("aria-expanded",String(o));if(o)$("lQ").focus();else if(LF.q){LF.q="";$("lQ").value="";render()}};
+$("lQ").oninput=e=>{LF.q=e.target.value.trim();render()};
+$("lQ").onkeydown=e=>{if(e.key==="Enter")e.target.blur()};
+$("lQx").onclick=()=>{$("lSrch").hidden=true;$("lSbtn").setAttribute("aria-expanded","false");if(LF.q){LF.q="";$("lQ").value="";render()}};
 $("lSort").onchange=e=>{lSort=e.target.value;localStorage.setItem(LS_SORT,lSort);render()};
 $("lFbtn").onclick=()=>{const o=$("lFil").hidden;$("lFil").hidden=!o;$("lFbtn").setAttribute("aria-expanded",String(o))};
 [["fReg","reg"],["fSpq","spq"],["fSea","sea"],["fTc","tc"],["fPhc","phc"]].forEach(([id,k])=>{$(id).onchange=e=>{LF[k]=e.target.value;render()}});
