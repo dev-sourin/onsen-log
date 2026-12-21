@@ -3,6 +3,14 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
+// 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
+const APP_V="202612211647";
+(async()=>{try{
+  const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
+  if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
+  sessionStorage.setItem("v-tried",v);
+  await fetch(location.pathname,{cache:"reload"});location.reload();
+}catch(e){}})();
 
 const PREFS="北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 埼玉 千葉 東京 神奈川 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 愛知 三重 滋賀 京都 大阪 兵庫 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄".split(" ");
 const SP=[["単純温泉","#7fc4e6"],["塩化物泉","#4f93d6"],["炭酸水素塩泉","#8fd3a6"],["硫酸塩泉","#bd9be3"],["二酸化炭素泉","#a9e3f0"],["含鉄泉","#d98a5b"],["酸性泉","#f07a66"],["含よう素泉","#c9a96b"],["硫黄泉","#f0d354"],["放射能泉","#9aa6f0"]];
