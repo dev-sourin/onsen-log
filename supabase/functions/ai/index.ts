@@ -5,12 +5,11 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { jsonrepair } from "npm:jsonrepair@3.13.1";
 
 const MODEL = Deno.env.get("AI_MODEL") || "claude-haiku-5-5";
-// 1か月あたりの回数（キャッシュから返した分・何も取れなかった分は数えない）
+// AIの回数は「ポイント」1つにまとめる。Web検索はAI代が高いので重くする（キャッシュから返した分・何も取れなかった分は0）
 const envN = (k: string, d: number) => { const v = parseInt(Deno.env.get(k) || ""); return Number.isFinite(v) && v >= 0 ? v : d; };
-const LIMITS: Record<string, { web: number; scan: number }> = {
-  free: { web: envN("FREE_WEB", 10), scan: envN("FREE_SCAN", 30) },
-  plus: { web: envN("PLUS_WEB", 50), scan: envN("PLUS_SCAN", 150) },
-};
+const COST: Record<string, number> = { web: Math.max(1, envN("WEB_PT", 3)), scan: Math.max(1, envN("SCAN_PT", 1)) };
+// 1か月あたりのポイント
+const LIMITS: Record<string, number> = { free: envN("FREE_PT", 30), plus: envN("PLUS_PT", 200) };
 // 何も取れなかった回を「数えない」のは月この回数まで（同じ写真を何度も送るなどでAI代がかさむのを防ぐ）
 const FAIL_FREE = envN("FAIL_FREE", 20);
 const SP = ["単純温泉", "塩化物泉", "炭酸水素塩泉", "硫酸塩泉", "二酸化炭素泉", "含鉄泉", "酸性泉", "含よう素泉", "硫黄泉", "放射能泉"];
@@ -136,20 +135,20 @@ Deno.serve(async (req) => {
     const plus = prof?.plan === "plus" && (!prof.plan_until || new Date(prof.plan_until).getTime() > Date.now() - 3 * 864e5);
     const plan = plus ? "plus" : "free", lim = LIMITS[plan];
     const since = new Date(); since.setUTCDate(1); since.setUTCHours(0, 0, 0, 0);
-    const { data: used } = await db.from("ai_usage").select("kind,bonus,failed").eq("user_id", user.id).eq("cached", false).gte("created_at", since.toISOString());
-    const count: Record<string, number> = { web: 0, scan: 0 }, fails = { n: 0 };
-    (used || []).forEach((u: any) => { if (u.failed) fails.n++; else if (!u.bonus) count[u.kind] = (count[u.kind] || 0) + 1; });
+    const { data: used } = await db.from("ai_usage").select("pt,failed").eq("user_id", user.id).eq("cached", false).gte("created_at", since.toISOString());
+    const st = { used: 0, fails: 0, bonus: 0 };
+    (used || []).forEach((u: any) => { if (u.failed) st.fails++; st.used += u.pt || 0; });
     const { data: bal } = await db.rpc("credit_balance", { uid: user.id });
-    const bonus: Record<string, number> = { web: Math.max(0, bal?.[0]?.web || 0), scan: Math.max(0, bal?.[0]?.scan || 0) };
-    const q = () => ({ plan, web: { used: count.web, limit: lim.web, bonus: bonus.web }, scan: { used: count.scan, limit: lim.scan, bonus: bonus.scan } });
+    st.bonus = Math.max(0, Number(bal) || 0);
+    const q = () => ({ plan, used: st.used, limit: lim, bonus: st.bonus, cost: COST });
     const quota = q();
-    const canUse = (k: string) => count[k] < lim[k as "web"] || bonus[k] > 0;
-    // 1回分を記録する。何も取れなかった回は（月FAIL_FREE回まで）数えない。月の回数を使い切っていたら追加回数から引く
+    const canUse = (k: string) => Math.max(0, lim - st.used) + st.bonus >= COST[k];
+    // 1回分を記録する。何も取れなかった回は（月FAIL_FREE回まで）0pt。月のポイントで足りない分は追加ポイントから引く
     const record = async (k: string, ok: boolean) => {
-      if (!ok && fails.n < FAIL_FREE) { fails.n++; await db.from("ai_usage").insert({ user_id: user.id, kind: k, failed: true }); return false; }
-      const fromBonus = count[k] >= lim[k as "web"];
-      await db.from("ai_usage").insert({ user_id: user.id, kind: k, bonus: fromBonus });
-      if (fromBonus) bonus[k]--; else count[k]++;
+      if (!ok && st.fails < FAIL_FREE) { st.fails++; await db.from("ai_usage").insert({ user_id: user.id, kind: k, failed: true }); return false; }
+      const fromMonth = Math.min(COST[k], Math.max(0, lim - st.used)), fromBonus = COST[k] - fromMonth;
+      await db.from("ai_usage").insert({ user_id: user.id, kind: k, pt: fromMonth, bonus_pt: fromBonus });
+      st.used += fromMonth; st.bonus -= fromBonus;
       return true;
     };
     if (mode === "quota") return json({ quota });

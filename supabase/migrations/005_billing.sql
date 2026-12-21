@@ -1,9 +1,16 @@
--- 課金・プロモーションコード・追加回数
+-- 課金・プロモーションコード・AIポイント
+-- AIの回数は「ポイント」1つにまとめる（初期値：Web検索1回＝3pt、分析書1回＝1pt。重さは ai 関数の WEB_PT / SCAN_PT で変えられる）
 -- SQL Editor で1回実行。何度実行しても同じ結果になります（004_admin.sql を先に実行しておくこと）。
 
--- ── AIの利用記録：追加回数から使った回 / 何も取れなかった回 ──
-alter table public.ai_usage add column if not exists bonus  boolean not null default false;
+-- ── AIの利用記録：使ったポイント（月の分 pt ／ 追加ポイントから bonus_pt）と、何も取れなかった回 ──
+alter table public.ai_usage add column if not exists pt int not null default 0;
+alter table public.ai_usage add column if not exists bonus_pt int not null default 0;
 alter table public.ai_usage add column if not exists failed boolean not null default false;
+alter table public.ai_usage drop column if exists bonus;
+-- 今月これまでに使った分をポイントに直す（1回だけ。すでに pt が入っている行は触らない）
+update public.ai_usage set pt = case kind when 'web' then 3 else 1 end
+where not cached and not failed and pt = 0 and bonus_pt = 0
+  and created_at >= date_trunc('month', now() at time zone 'UTC') at time zone 'UTC';
 
 -- ── プランの状態（Stripe からの通知でだけ書き換える。利用者は書き換えられない） ──
 alter table public.profiles add column if not exists stripe_customer_id text;
@@ -11,12 +18,11 @@ alter table public.profiles add column if not exists plan_status text;          
 alter table public.profiles add column if not exists plan_until timestamptz;      -- 今の支払い期間の終わり
 create unique index if not exists profiles_stripe_customer on public.profiles (stripe_customer_id) where stripe_customer_id is not null;
 
--- ── 追加回数の台帳（月の回数とは別に、使い切るまで残る） ─────────
+-- ── 追加ポイントの台帳（月のポイントとは別に、使い切るまで残る） ─────────
 create table if not exists public.credits (
   id bigserial primary key,
   user_id uuid not null references public.profiles(id) on delete cascade,
-  web int not null default 0 check (web between 0 and 10000),
-  scan int not null default 0 check (scan between 0 and 10000),
+  pt int not null check (pt between 1 and 100000),
   reason text not null check (reason in ('promo', 'purchase', 'admin')),
   ref text,            -- コード名 / Stripe の購入ID / 管理者のメモ
   created_at timestamptz not null default now()
@@ -27,21 +33,17 @@ alter table public.credits enable row level security;
 drop policy if exists "own credits" on public.credits;
 create policy "own credits" on public.credits for select to authenticated using (user_id = auth.uid() or public.is_admin());
 
--- 追加回数の残り（もらった回数 − 追加回数から使った回数）
-create or replace function public.credit_balance(uid uuid) returns table (web int, scan int)
+-- 追加ポイントの残り（もらったポイント − 追加ポイントから使ったポイント）
+create or replace function public.credit_balance(uid uuid) returns int
 language sql stable security definer set search_path = public as $$
-  select
-    (coalesce((select sum(c.web)  from public.credits c where c.user_id = uid), 0)
-      - (select count(*) from public.ai_usage a where a.user_id = uid and a.bonus and a.kind = 'web'))::int,
-    (coalesce((select sum(c.scan) from public.credits c where c.user_id = uid), 0)
-      - (select count(*) from public.ai_usage a where a.user_id = uid and a.bonus and a.kind = 'scan'))::int
+  select (coalesce((select sum(c.pt) from public.credits c where c.user_id = uid), 0)
+        - coalesce((select sum(a.bonus_pt) from public.ai_usage a where a.user_id = uid), 0))::int
 $$;
 
 -- ── プロモーションコード ──────────────────────
 create table if not exists public.promo_codes (
   code text primary key check (code ~ '^[A-Z0-9-]{4,32}$'),
-  web int not null default 0 check (web between 0 and 1000),
-  scan int not null default 0 check (scan between 0 and 1000),
+  pt int not null check (pt between 1 and 10000),
   max_uses int check (max_uses is null or max_uses > 0),   -- 空なら何人でも
   expires_at timestamptz,                                    -- 空なら期限なし
   active boolean not null default true,
@@ -93,9 +95,9 @@ begin
     return jsonb_build_object('error', 'full');
   end if;
   insert into public.promo_redemptions (code, user_id) values (c, uid);
-  insert into public.credits (user_id, web, scan, reason, ref) values (uid, r.web, r.scan, 'promo', c);
+  insert into public.credits (user_id, pt, reason, ref) values (uid, r.pt, 'promo', c);
   insert into public.promo_attempts (user_id, ok) values (uid, true);
-  return jsonb_build_object('ok', true, 'web', r.web, 'scan', r.scan);
+  return jsonb_build_object('ok', true, 'pt', r.pt);
 end $$;
 
 -- ── Stripe の通知を二重に処理しないための記録（Edge Function だけが使う） ──
@@ -107,30 +109,32 @@ create table if not exists public.stripe_events (
 alter table public.stripe_events enable row level security;
 
 -- ── 管理者用 ──────────────────────────────
+drop function if exists public.admin_promos();
 create or replace function public.admin_promos() returns table (
-  code text, web int, scan int, max_uses int, expires_at timestamptz, active boolean, note text, created_at timestamptz, uses bigint)
+  code text, pt int, max_uses int, expires_at timestamptz, active boolean, note text, created_at timestamptz, uses bigint)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  return query select p.code, p.web, p.scan, p.max_uses, p.expires_at, p.active, p.note, p.created_at,
+  return query select p.code, p.pt, p.max_uses, p.expires_at, p.active, p.note, p.created_at,
     (select count(*) from public.promo_redemptions x where x.code = p.code)
   from public.promo_codes p order by p.created_at desc limit 200;
 end $$;
 
-create or replace function public.admin_grant(uid uuid, add_web int, add_scan int, memo text default null) returns void
+drop function if exists public.admin_grant(uuid, int, int, text);
+create or replace function public.admin_grant(uid uuid, add_pt int, memo text default null) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  if coalesce(add_web, 0) < 0 or coalesce(add_scan, 0) < 0 or coalesce(add_web, 0) + coalesce(add_scan, 0) = 0 then raise exception 'bad amount'; end if;
-  insert into public.credits (user_id, web, scan, reason, ref) values (uid, coalesce(add_web, 0), coalesce(add_scan, 0), 'admin', left(memo, 100));
+  if coalesce(add_pt, 0) <= 0 then raise exception 'bad amount'; end if;
+  insert into public.credits (user_id, pt, reason, ref) values (uid, add_pt, 'admin', left(memo, 100));
 end $$;
 
--- ユーザー一覧に、追加回数の残りとプランの状態を足す（返す列が変わるので作り直す）
+-- ユーザー一覧に、今月使ったポイント・追加ポイントの残り・プランの状態を足す（返す列が変わるので作り直す）
 drop function if exists public.admin_users(text);
 create or replace function public.admin_users(q text default '')
 returns table (id uuid, name text, email text, plan text, friend_code text, is_admin boolean,
                created_at timestamptz, last_sign_in timestamptz, visits bigint, web_used bigint, scan_used bigint,
-               bonus_web int, bonus_scan int, plan_status text, plan_until timestamptz)
+               pt_used bigint, bonus_pt int, plan_status text, plan_until timestamptz)
 language plpgsql stable security definer set search_path = public as $$
 declare m timestamptz := date_trunc('month', now() at time zone 'UTC') at time zone 'UTC';
 begin
@@ -138,19 +142,19 @@ begin
   return query
     select p.id, p.name, u.email::text, p.plan, p.friend_code, p.is_admin, p.created_at, u.last_sign_in_at,
            (select count(*) from public.visits v where v.user_id = p.id),
-           (select count(*) from public.ai_usage a where a.user_id = p.id and a.kind = 'web'  and not a.cached and not a.bonus and not a.failed and a.created_at >= m),
-           (select count(*) from public.ai_usage a where a.user_id = p.id and a.kind = 'scan' and not a.cached and not a.bonus and not a.failed and a.created_at >= m),
-           b.web, b.scan, p.plan_status, p.plan_until
+           (select count(*) from public.ai_usage a where a.user_id = p.id and a.kind = 'web'  and not a.cached and not a.failed and a.created_at >= m),
+           (select count(*) from public.ai_usage a where a.user_id = p.id and a.kind = 'scan' and not a.cached and not a.failed and a.created_at >= m),
+           (select coalesce(sum(a.pt), 0) from public.ai_usage a where a.user_id = p.id and a.created_at >= m),
+           public.credit_balance(p.id), p.plan_status, p.plan_until
     from public.profiles p
     left join auth.users u on u.id = p.id
-    cross join lateral public.credit_balance(p.id) b
     where coalesce(q, '') = ''
        or p.name ilike '%' || q || '%' or u.email ilike '%' || q || '%' or p.friend_code ilike '%' || q || '%'
     order by p.created_at desc
     limit 300;
 end $$;
 
--- 集計にも「何も取れず数えなかった回」「追加回数から使った回」「売上の件数」を足す
+-- 集計にも「何も取れず数えなかった回」「追加ポイントから使った分」「売上の件数」を足す
 create or replace function public.admin_stats() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -174,7 +178,8 @@ begin
              'scan',   count(*) filter (where kind = 'scan' and not cached and not failed),
              'cached', count(*) filter (where cached),
              'failed', count(*) filter (where failed),
-             'bonus',  count(*) filter (where bonus))
+             'pt',     coalesce(sum(pt), 0),
+             'bonus_pt', coalesce(sum(bonus_pt), 0))
            from public.ai_usage where created_at >= m),
     'daily', (select coalesce(jsonb_agg(jsonb_build_object('d', d, 'web', w, 'scan', s, 'cached', c) order by d), '[]'::jsonb)
               from (select (created_at at time zone 'Asia/Tokyo')::date d,
@@ -194,11 +199,11 @@ revoke all on public.promo_attempts, public.stripe_events from authenticated;
 revoke all on function public.credit_balance(uuid) from public, anon, authenticated;
 revoke all on function public.redeem_promo(text) from public, anon;
 revoke all on function public.admin_promos() from public, anon;
-revoke all on function public.admin_grant(uuid, int, int, text) from public, anon;
+revoke all on function public.admin_grant(uuid, int, text) from public, anon;
 revoke all on function public.admin_users(text) from public, anon;
 grant execute on function public.redeem_promo(text) to authenticated;
 grant execute on function public.admin_promos() to authenticated;
-grant execute on function public.admin_grant(uuid, int, int, text) to authenticated;
+grant execute on function public.admin_grant(uuid, int, text) to authenticated;
 grant execute on function public.admin_users(text) to authenticated;
 -- Edge Function（サーバー用のキー）が使う分
 grant execute on function public.credit_balance(uuid) to service_role;

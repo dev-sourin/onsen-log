@@ -133,13 +133,13 @@
 <div class="hd"><span style="width:60px"></span><h2 id="sT">設定</h2><button id="sX">閉じる</button></div>
 <label class="f">表示名（フレンドに見えます）<input class="in" id="sName" maxlength="20"></label>
 <button class="save" id="sSave" type="button" style="margin-top:10px">名前を保存</button>
-<h3 style="margin:22px 0 0;font-size:16px">AIの回数 <span class="plan-n" id="planName"></span></h3>
-<div class="quota" id="quota"><div><b class="n">—</b><small>Web検索の残り</small></div><div><b class="n">—</b><small>分析書の読み取りの残り</small></div></div>
-<p class="note">すでに誰かが調べた施設や、何も見つからなかった回は数えません。月の回数を使い切ると、追加した回数から使います。</p>
-<h3 style="margin:22px 0 0;font-size:16px">AIの回数を増やす</h3>
+<h3 style="margin:22px 0 0;font-size:16px">AIポイント <span class="plan-n" id="planName"></span></h3>
+<div class="quota" id="quota"><div><b class="n">—</b><small>残り</small></div><div><b class="n">—</b><small>Web検索 / 分析書</small></div></div>
+<p class="note"><span id="ptNote"></span>すでに誰かが調べた施設や、何も見つからなかった回は減りません。月のポイントを使い切ると、追加したポイントから使います。</p>
+<h3 style="margin:22px 0 0;font-size:16px">ポイントを増やす</h3>
 <div id="bill" hidden>
   <div class="buy">
-    <button class="buyb" id="bPack" type="button"><b>回数パック</b><span id="bPackD"></span><em id="bPackP"></em><small>1回払い・期限なし</small></button>
+    <button class="buyb" id="bPack" type="button"><b>ポイントパック</b><span id="bPackD"></span><em id="bPackP"></em><small>1回払い・期限なし</small></button>
     <button class="buyb" id="bPlus" type="button"><b>plusプラン</b><span id="bPlusD"></span><em id="bPlusP"></em><small>毎月・いつでも解約できます</small></button>
   </div>
   <button class="save sub2" id="bManage" type="button" hidden>支払いの管理・解約</button>

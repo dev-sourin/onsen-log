@@ -219,3 +219,4 @@ input[type=date].in::-webkit-date-and-time-value{text-align:left}
 .promo .in{margin:0;text-transform:uppercase}
 .pbtn{background:var(--band);color:#eef7f6;font-weight:800;border-radius:12px;padding:0 18px;min-height:44px}
 .pbtn:disabled{opacity:.5}
+.quota .u{font-size:13px;font-weight:700;margin-left:1px}

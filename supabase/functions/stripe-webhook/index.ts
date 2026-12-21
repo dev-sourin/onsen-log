@@ -53,9 +53,10 @@ export async function handle(event: any, db: any) {
       if (o.customer) await db.from("profiles").update({ stripe_customer_id: o.customer }).eq("id", uid);
       if (o.mode === "payment") {
         if (o.payment_status !== "paid") return "not paid yet"; // コンビニ払いなどは、入金の通知（async_payment_succeeded）で反映
-        const web = Math.max(0, parseInt(o.metadata?.web) || 0), scan = Math.max(0, parseInt(o.metadata?.scan) || 0);
+        const pt = Math.max(0, parseInt(o.metadata?.pt) || 0);
+        if (!pt) return "no points";
         // 同じ購入を2回足さない（ref に購入IDを入れ、データベース側でも1回だけに制限している）
-        const { error } = await db.from("credits").insert({ user_id: uid, web, scan, reason: "purchase", ref: o.id });
+        const { error } = await db.from("credits").insert({ user_id: uid, pt, reason: "purchase", ref: o.id });
         if (error && error.code !== "23505") throw new Error(error.message);
         return "pack";
       }

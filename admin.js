@@ -5,7 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const LIMITS = { free: { web: 10, scan: 30 }, plus: { web: 50, scan: 150 } }; // ai/index.ts の初期値と同じ
+const LIMITS = { free: 30, plus: 200 }; // 月のAIポイント（ai/index.ts の初期値と同じ）
 const norm = (s) => (s || "").normalize("NFKC").replace(/\s+/g, "").replace(/温泉郷?$/, "").toLowerCase(); // ai/index.ts と同じ
 const fmtD = (t) => (t ? new Date(t).toLocaleDateString("ja-JP", { year: "numeric", month: "numeric", day: "numeric" }) : "—");
 const fmtDT = (t) => (t ? new Date(t).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -50,10 +50,10 @@ async function loadSum() {
     + k(s.visits, "記録の合計") + k(s.visits30, "直近30日の記録") + k(s.facilities, "施設データ") + k(s.friends, "フレンドのつながり");
   lastAi = s.ai || { web: 0, scan: 0, cached: 0 };
   const tot = lastAi.web + lastAi.cached;
-  lastAi.failed = lastAi.failed || 0; lastAi.bonus = lastAi.bonus || 0;
+  lastAi.failed = lastAi.failed || 0;
   $("aiTitle").textContent = `今月のAI（${new Date(s.month).getMonth() + 1}月1日から）`;
   $("kAi").innerHTML = k(lastAi.web, "Web検索（有料）") + k(lastAi.scan, "分析書の読み取り") + k(lastAi.cached, "キャッシュで無料") + `<div><b>${tot ? Math.round((lastAi.cached / tot) * 100) : 0}%</b><small>Web検索のキャッシュ率</small></div>`
-    + k(lastAi.failed, "何も取れず数えなかった回") + k(lastAi.bonus, "追加回数から使った回") + k(s.packs, "回数パックの購入") + k(s.promos, "コードが使われた回");
+    + k(lastAi.failed, "何も取れず0ptだった回") + k((lastAi.pt || 0) + (lastAi.bonus_pt || 0), "使われたポイント") + k(lastAi.bonus_pt, "うち追加ポイント") + k(s.packs, "ポイントパックの購入") + k(s.promos, "コードが使われた回");
   drawCost();
   drawChart(s.daily || []);
 }
@@ -89,9 +89,9 @@ async function loadUsers() {
       <div class="t"><b>${esc(u.name || "（名前なし）")}</b><span>${u.is_admin ? '<span class="badge adm">管理者</span> ' : ""}<span class="badge ${u.plan === "plus" ? "plus" : ""}">${esc(u.plan)}</span></span></div>
       <div class="m">${esc(login)}・コード ${esc(u.friend_code)}</div>
       <div class="m">登録 ${fmtD(u.created_at)}・最終ログイン ${fmtDT(u.last_sign_in)}</div>
-      <div class="nums"><span>記録 <b>${u.visits}</b></span><span>Web検索 <b>${u.web_used}/${lim.web}</b></span><span>分析書 <b>${u.scan_used}/${lim.scan}</b></span><span>追加の残り Web <b>${u.bonus_web ?? 0}</b>・分析書 <b>${u.bonus_scan ?? 0}</b></span></div>
+      <div class="nums"><span>記録 <b>${u.visits}</b></span><span>今月 <b>${u.pt_used ?? 0}/${lim}</b>pt</span><span>追加の残り <b>${u.bonus_pt ?? 0}</b>pt</span><span>Web検索 <b>${u.web_used}</b>回・分析書 <b>${u.scan_used}</b>回</span></div>
       ${u.plan_status ? `<div class="m">支払い：${esc(u.plan_status)}${u.plan_until ? `・期間の終わり ${fmtD(u.plan_until)}` : ""}</div>` : ""}
-      <div class="plan"><button data-plan="free" aria-pressed="${u.plan !== "plus"}">free</button><button data-plan="plus" aria-pressed="${u.plan === "plus"}">plus</button><button data-grant="1">回数を追加</button></div>
+      <div class="plan"><button data-plan="free" aria-pressed="${u.plan !== "plus"}">free</button><button data-plan="plus" aria-pressed="${u.plan === "plus"}">plus</button><button data-grant="1">ポイント追加</button></div>
     </div>`;
   }).join("") || '<p class="empty">見つかりません</p>';
 }
@@ -100,11 +100,10 @@ $("uList").onclick = async (e) => {
   const g = e.target.closest("[data-grant]");
   if (g) {
     const card = g.closest(".it"), name = card.querySelector(".t b").textContent;
-    const w = parseInt(prompt(`${name} さんに追加する Web検索 の回数`, "5") ?? ""); if (!Number.isFinite(w)) return;
-    const sc = parseInt(prompt(`${name} さんに追加する 分析書 の回数`, "0") ?? ""); if (!Number.isFinite(sc)) return;
-    if (w < 0 || sc < 0 || w + sc === 0) return toast("1回以上にしてください");
+    const pt = parseInt(prompt(`${name} さんに追加するポイント`, "15") ?? ""); if (!Number.isFinite(pt)) return;
+    if (pt <= 0) return toast("1pt以上にしてください");
     const memo = prompt("メモ（任意。例：不具合のおわび）", "") || null;
-    const { error } = await sb.rpc("admin_grant", { uid: card.dataset.id, add_web: w, add_scan: sc, memo });
+    const { error } = await sb.rpc("admin_grant", { uid: card.dataset.id, add_pt: pt, memo });
     if (error) return toast("追加できませんでした");
     toast("追加しました"); return loadUsers();
   }
@@ -202,7 +201,7 @@ async function loadPromo() {
     const st = !p.active ? ["off", "停止中"] : expired ? ["off", "期限切れ"] : full ? ["off", "上限に達した"] : ["adm", "使える"];
     return `<div class="it" data-code="${esc(p.code)}" data-active="${p.active}">
       <div class="t"><span class="code">${esc(p.code)}</span><span class="badge ${st[0]}">${st[1]}</span></div>
-      <div class="nums"><span>Web検索 <b>+${p.web}</b></span><span>分析書 <b>+${p.scan}</b></span><span>使われた <b>${p.uses}${p.max_uses != null ? "/" + p.max_uses : ""}</b>人</span></div>
+      <div class="nums"><span><b>+${p.pt}</b>pt</span><span>使われた <b>${p.uses}${p.max_uses != null ? "/" + p.max_uses : ""}</b>人</span></div>
       <div class="m">${p.expires_at ? "期限 " + fmtD(p.expires_at) + "・" : ""}作成 ${fmtD(p.created_at)}${p.note ? "・" + esc(p.note) : ""}</div>
       <div class="acts"><button data-a="copy" class="copy">コピー</button><button data-a="toggle">${p.active ? "停止する" : "再開する"}</button><button data-a="del" class="del">削除</button></div>
     </div>`;
@@ -210,14 +209,14 @@ async function loadPromo() {
 }
 $("pAdd").onclick = async () => {
   const code = $("pCode").value.trim() || genCode();
-  const web = parseInt($("pWeb").value) || 0, scan = parseInt($("pScan").value) || 0;
+  const pt = parseInt($("pPt").value) || 0;
   const max = $("pMax").value.trim() ? parseInt($("pMax").value) : null;
   if (!/^[A-Z0-9-]{4,32}$/.test(code)) return ($("pErr").textContent = "コードは英大文字・数字・ハイフンで4〜32文字にしてください");
-  if (web < 0 || scan < 0 || web + scan === 0 || web > 1000 || scan > 1000) return ($("pErr").textContent = "回数は合わせて1回以上、それぞれ1000回までにしてください");
+  if (!(pt >= 1 && pt <= 10000)) return ($("pErr").textContent = "ポイントは1〜10000にしてください");
   if (max !== null && !(max > 0)) return ($("pErr").textContent = "使える人数は1以上にしてください");
   const exp = $("pExp").value ? new Date($("pExp").value + "T23:59:59+09:00").toISOString() : null;
   $("pErr").textContent = "";
-  const { error } = await sb.from("promo_codes").insert({ code, web, scan, max_uses: max, expires_at: exp, note: $("pNote").value.trim() || null });
+  const { error } = await sb.from("promo_codes").insert({ code, pt, max_uses: max, expires_at: exp, note: $("pNote").value.trim() || null });
   if (error) return ($("pErr").textContent = error.code === "23505" ? "同じコードがすでにあります" : "作れませんでした");
   $("pCode").value = ""; $("pNote").value = ""; toast(`${code} を作りました`); loadPromo();
 };

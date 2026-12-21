@@ -2,10 +2,11 @@
 // Stripe のシークレットキー（STRIPE_SECRET_KEY）はここだけで使い、ブラウザには渡しません。
 // 使う設定（Supabase の Edge Functions → Secrets）:
 //   STRIPE_SECRET_KEY   … Stripe のシークレットキー（sk_test_… / sk_live_…）
-//   STRIPE_PRICE_PACK   … 回数パックの価格ID（price_…、1回払い）
+//   STRIPE_PRICE_PACK   … ポイントパックの価格ID（price_…、1回払い）
 //   STRIPE_PRICE_PLUS   … plusプランの価格ID（price_…、毎月）
-//   PACK_WEB / PACK_SCAN … 回数パック1つで増える回数（なければ 20 / 50）
-//   PLUS_WEB / PLUS_SCAN … plusプランの月の回数（ai 関数と同じ値。なければ 50 / 150）
+//   PACK_PT  … ポイントパック1つで増えるポイント（なければ 80）
+//   PLUS_PT  … plusプランの月のポイント（ai 関数と同じ値。なければ 200）
+//   WEB_PT / SCAN_PT … 1回で減るポイント（ai 関数と同じ値。なければ 3 / 1。表示にだけ使う）
 //   APP_URL             … 支払い後に戻るURL（なければ https://dev-sourin.github.io/onsen-log/）
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -60,15 +61,16 @@ Deno.serve(async (req) => {
     const mode = String(input.mode || "");
     const enabled = !!(env("STRIPE_SECRET_KEY") && env("STRIPE_PRICE_PACK") && env("STRIPE_PRICE_PLUS"));
     const { data: prof } = await db.from("profiles").select("plan,plan_status,plan_until,stripe_customer_id").eq("id", user.id).maybeSingle();
-    const pack = { web: envN("PACK_WEB", 20), scan: envN("PACK_SCAN", 50) };
-    const plusLim = { web: envN("PLUS_WEB", 50), scan: envN("PLUS_SCAN", 150) };
+    const pack = { pt: envN("PACK_PT", 80) };
+    const plusLim = { pt: envN("PLUS_PT", 200) };
+    const cost = { web: Math.max(1, envN("WEB_PT", 3)), scan: Math.max(1, envN("SCAN_PT", 1)) };
     const isPlus = prof?.plan === "plus" && ["active", "trialing", "past_due"].includes(prof?.plan_status || "active");
 
     if (mode === "info") {
       if (!enabled) return json({ enabled: false });
       const [pp, pl] = await Promise.all([stripe("prices/" + env("STRIPE_PRICE_PACK")), stripe("prices/" + env("STRIPE_PRICE_PLUS"))]);
       return json({
-        enabled: true, test: env("STRIPE_SECRET_KEY").startsWith("sk_test_"),
+        enabled: true, cost, test: env("STRIPE_SECRET_KEY").startsWith("sk_test_"),
         pack: { amount: pp.unit_amount, currency: pp.currency, ...pack },
         plus: { amount: pl.unit_amount, currency: pl.currency, interval: pl.recurring?.interval || "month", ...plusLim },
         plan: isPlus ? "plus" : "free", plan_status: prof?.plan_status || null, plan_until: prof?.plan_until || null,
@@ -95,7 +97,7 @@ Deno.serve(async (req) => {
         customer = c.id;
         await db.from("profiles").update({ stripe_customer_id: customer }).eq("id", user.id);
       }
-      const meta = { user_id: user.id, item, web: item === "pack" ? pack.web : 0, scan: item === "pack" ? pack.scan : 0 };
+      const meta = { user_id: user.id, item, pt: item === "pack" ? pack.pt : 0 };
       const s = await stripe("checkout/sessions", {
         mode: item === "plus" ? "subscription" : "payment",
         customer,

@@ -221,7 +221,7 @@ function suggestFac(){
 }
 function srcLinks(arr){return(Array.isArray(arr)?arr:[]).filter(x=>/^https:\/\//.test(x?.url||"")).slice(0,3).map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||x.url)}</a>`).join(" / ")}
 const left=x=>Math.max(0,x.limit-x.used)+Math.max(0,x.bonus||0);
-function quotaText(q){return q?`残り：Web検索 ${left(q.web)}回 ／ 分析書 ${left(q.scan)}回`:""}
+function quotaText(q){return q&&q.cost?`AIポイントの残り ${left(q)}pt（Web検索は${q.cost.web}pt・分析書は${q.cost.scan}pt）`:""}
 const callAI=body=>callFn("ai",body);
 async function callFn(name,body){
   const {data,error}=await sb.functions.invoke(name,{body});
@@ -234,7 +234,7 @@ async function callFn(name,body){
   return data;
 }
 function aiErr(e){
-  if(e?.error==="limit")return `今月の回数を使い切りました。来月1日に戻ります。設定の「AIの回数を増やす」から追加もできます。`;
+  if(e?.error==="limit")return `AIポイントが足りません（${quotaText(e.quota)}）。来月1日に戻ります。設定の「ポイントを増やす」から追加もできます。`;
   if(e?.status===401||/jwt/i.test(e?.error||""))return `AIの関数にログイン情報が通りませんでした（${e.error}）。SupabaseでAI関数の「Verify JWT」をオフにしてください。`;
   if(e?.status===404||/not found/i.test(e?.error||""))return "AIの関数が見つかりません。Supabaseで関数名が ai になっているか確認してください。";
   return e?.error?`調べられませんでした（${e.error}）`:"調べられませんでした。手入力してください。";
@@ -341,8 +341,9 @@ async function openSet(){
 }
 async function loadQuota(){
   try{const q=(await callAI({mode:"quota"})).quota;
-    const cell=(x,l)=>`<div><b class="n">${left(x)}</b><small>${l}の残り</small><small>今月 ${x.used}/${x.limit}${x.bonus>0?`・追加 ${x.bonus}`:""}</small></div>`;
-    $("quota").innerHTML=cell(q.web,"Web検索")+cell(q.scan,"分析書の読み取り");
+    const n=left(q);
+    $("quota").innerHTML=`<div><b class="n">${n}<span class="u">pt</span></b><small>残り</small><small>今月 ${q.used}/${q.limit}pt${q.bonus>0?`・追加 ${q.bonus}pt`:""}</small></div><div><b class="n">${Math.floor(n/q.cost.web)}<span class="u">回</span> / ${Math.floor(n/q.cost.scan)}<span class="u">回</span></b><small>Web検索 / 分析書</small><small>どちらか一方だけ使った場合</small></div>`;
+    $("ptNote").textContent=`Web検索は1回${q.cost.web}pt、分析書の読み取りは1回${q.cost.scan}ptです。`;
     $("planName").textContent=q.plan==="plus"?"plusプラン":"無料プラン";
   }catch(e){}
 }
@@ -351,8 +352,9 @@ let billInfo=null;
 async function loadBill(){
   try{billInfo=await callFn("billing",{mode:"info"})}catch(e){billInfo=null}
   const b=billInfo;$("bill").hidden=!b?.enabled;if(!b?.enabled)return;
-  $("bPackD").textContent=`Web検索${b.pack.web}回＋分析書${b.pack.scan}回`;$("bPackP").textContent=yen(b.pack.amount);
-  $("bPlusD").textContent=`毎月 Web検索${b.plus.web}回＋分析書${b.plus.scan}回`;$("bPlusP").textContent=`${yen(b.plus.amount)}/月`;
+  const c=b.cost||{web:3,scan:1},ex=pt=>`Web検索なら${Math.floor(pt/c.web)}回、分析書なら${Math.floor(pt/c.scan)}回`;
+  $("bPackD").textContent=`${b.pack.pt}pt（${ex(b.pack.pt)}）`;$("bPackP").textContent=yen(b.pack.amount);
+  $("bPlusD").textContent=`毎月${b.plus.pt}pt（${ex(b.plus.pt)}）`;$("bPlusP").textContent=`${yen(b.plus.amount)}/月`;
   const plus=b.plan==="plus";$("bPlus").hidden=plus;$("bManage").hidden=!b.can_manage;
   $("billNote").textContent=(plus?`plusプランを使っています${b.plan_until?`（次の更新：${new Date(b.plan_until).toLocaleDateString("ja-JP")}）`:""}。`:"")+(b.plan_status==="past_due"?"支払いができていません。「支払いの管理」からカードを確認してください。":"")+(b.test?"【テスト中】本物のカードでは支払えません。":"");
 }
@@ -372,7 +374,7 @@ $("promoF").onsubmit=async e=>{
   $("promoBtn").disabled=false;
   if(error||!data)return($("promoMsg").textContent="使えませんでした。時間をおいてもう一度試してください。");
   if(data.error)return($("promoMsg").textContent=PROMO_ERR[data.error]||"使えませんでした。");
-  $("promoIn").value="";$("promoMsg").textContent=`追加しました：${[data.web?`Web検索 +${data.web}回`:"",data.scan?`分析書 +${data.scan}回`:""].filter(Boolean).join("、")}`;loadQuota();
+  $("promoIn").value="";$("promoMsg").textContent=`${data.pt}pt 追加しました`;loadQuota();
 };
 // ---- map
 let mapReady=null,G=null,proj,gRoot,gP,gD,zoom,curK=1,selName=null,cent={};
@@ -515,7 +517,7 @@ async function loadAnn(){
 function paidReturn(){
   const p=new URLSearchParams(location.search).get("paid");if(!p)return;
   history.replaceState(null,"",location.pathname);
-  if(p==="pack")toast("購入ありがとうございます。回数は数秒で増えます");
+  if(p==="pack")toast("購入ありがとうございます。ポイントは数秒で増えます");
   else if(p==="plus")toast("plusプランへようこそ。数秒で反映されます");
 }
 async function boot(){

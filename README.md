@@ -62,7 +62,7 @@ supabase/functions/ai/index.ts     AI用の関数（Edge Function）
 GitHub のリポジトリで **Settings → Pages → Branch: main / (root) → Save**。数分で `https://dev-sourin.github.io/onsen-log/` に出ます。
 
 ## AIの回数と課金
-- 回数は `supabase/functions/ai/index.ts` の `LIMITS` で決めています（無料：Web検索10回・分析書30回／月）
+- AIの回数はポイントで数えます（無料：月30pt。Web検索1回3pt・分析書1回1pt）。下の「課金」の節を参照
 - `profiles.plan` を `plus` にした人は上限が増えます。Stripe などで課金するときは、支払い完了の通知（webhook）でこの値を書き換える関数を足します
 - 誰かが調べた施設の結果を表示するだけなら、回数は使いません
 
@@ -89,22 +89,23 @@ https://dev-sourin.github.io/onsen-log/admin.html
 ## 課金（Stripe）とプロモーションコード
 
 ### しくみ
-- **月の回数**：無料は Web検索10回・分析書30回、plusプランは Web検索50回・分析書150回です。毎月1日に戻ります。
-- **追加回数**：回数パックやプロモーションコードで増える回数です。月の回数を使い切ったあとに使われ、期限はありません。
-- **数えない回**：何も見つからなかった回・読み取れなかった回は数えません。ただしAI代が増えすぎないよう、1人月20回までです。エラーで止まった回も数えません。
-- 回数を変えたいときは、Supabase の Secrets に `FREE_WEB` `FREE_SCAN` `PLUS_WEB` `PLUS_SCAN` `PACK_WEB` `PACK_SCAN` `FAIL_FREE` を入れると、その値になります。
+- **AIポイント**：Web検索と分析書の読み取りは、同じポイントから使います。Web検索はAI代が高いので1回3pt、分析書の読み取りは1回1ptです。
+- **月のポイント**：無料は30pt、plusプランは200ptです。毎月1日に戻ります。
+- **追加ポイント**：ポイントパック（80pt）やプロモーションコードで増えるポイントです。月のポイントを使い切ったあとに使われ、期限はありません。
+- **減らない回**：何も見つからなかった回・読み取れなかった回はポイントが減りません。ただしAI代が増えすぎないよう、1人月20回までです。エラーで止まった回も数えません。
+- ポイントを変えたいときは、Supabase の Secrets に `WEB_PT` `SCAN_PT` `FREE_PT` `PLUS_PT` `PACK_PT` `FAIL_FREE`（`WEB_PT` `SCAN_PT` `PLUS_PT` `PACK_PT` は ai と billing の両方の関数で同じ値に） を入れると、その値になります。
 
 ### 準備（最初はテストモードで）
 1. SQL Editor で `supabase/migrations/005_billing.sql` を実行します。
 2. https://dashboard.stripe.com/register でStripeのアカウントを作ります。最初は「テストモード」のまま進めます。
 3. Stripe で商品を2つ作ります（商品カタログ → 商品を追加）。
-   - 「回数パック」：1回限り、180円
-   - 「plusプラン」：継続、毎月、480円
+   - 「ポイントパック」（80pt）：1回限り、180円
+   - 「plusプラン」（毎月200pt）：継続、毎月、480円
    それぞれの価格ID（`price_` で始まる）を控えます。
 4. Stripe の「開発者 → APIキー」で**シークレットキー**（`sk_test_`）を表示します。チャットやGitHubには貼らないでください。
 5. Supabase の「Edge Functions → Secrets」に次を追加します。
    - `STRIPE_SECRET_KEY`：4のシークレットキー
-   - `STRIPE_PRICE_PACK`：回数パックの価格ID
+   - `STRIPE_PRICE_PACK`：ポイントパックの価格ID
    - `STRIPE_PRICE_PLUS`：plusプランの価格ID
 6. Supabase で Edge Function を2つ作り、それぞれ GitHub のファイルの中身を貼って Deploy します。どちらも「Verify JWT」はオフにします。
    - `billing`：`supabase/functions/billing/index.ts`
