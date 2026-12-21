@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212023";
+const APP_V="202612212043";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -89,7 +89,7 @@ function gStore(){try{localStorage.setItem(GKEY,JSON.stringify(visits))}catch(e)
 const gid=()=>"local-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
 function enterGuest(){
   $("login").hidden=true;$("app").hidden=false;
-  visits=gLoad();render();guestUI();loadCodes(visits.map(x=>x.name));
+  visits=gLoad();loading=false;render();hideSplash();guestUI();loadCodes(visits.map(x=>x.name));
   setupGoogleButton().catch(()=>{});
 }
 function guestUI(){$("gBar").hidden=!(guest()&&visits.length)}
@@ -110,10 +110,43 @@ async function migrateGuest(){
   if(error){toast("ブラウザの記録を移せませんでした。もう一度ログインし直してください");return}
   localStorage.removeItem(GKEY);toast(`ブラウザの記録${list.length}件をアカウントに保存しました`);
 }
+// ---- 起動時のロゴ（データが届くまで出しておく。最低0.9秒は見せて、ちらつかないようにする）
+const T0=performance.now();let splashOut;const splashDone=new Promise(r=>splashOut=r);
+function hideSplash(){
+  const sp=$("splash");if(!sp){splashOut();return}
+  if(sp.dataset.h)return;sp.dataset.h="1";
+  setTimeout(()=>{sp.classList.add("out");splashOut();setTimeout(()=>sp.remove(),500)},Math.max(0,900-(performance.now()-T0)));
+}
+// ---- 読み込み中（自分の記録・フレンドの記録を取りに行っている間は、0ではなく読み込み中の形を出す）
+let loading=false;
+const RM=matchMedia("(prefers-reduced-motion: reduce)");
+let heroPrev=null,heroAnim=0;
+const fmtN=(n,d)=>d?n.toFixed(d):String(Math.round(n));
+function countHero(vals){
+  const els=[$("bigN"),...$("kp").querySelectorAll(".cu")];
+  const from=heroPrev||vals.map(()=>0),id=++heroAnim;heroPrev=vals.map(v=>v[0]);
+  const set=k=>els.forEach((e,i)=>{const[to,d]=vals[i],f=from[i];e.textContent=fmtN(f+(to-f)*k,d)});
+  if(RM.matches||vals.every((v,i)=>v[0]===from[i])){set(1);return}
+  set(0);
+  splashDone.then(()=>{const t0=performance.now(),D=800;
+    const step=t=>{if(id!==heroAnim)return;const k=Math.min(1,(t-t0)/D);set(1-Math.pow(1-k,3));if(k<1)requestAnimationFrame(step)};
+    requestAnimationFrame(step)});
+}
+const SK=(w,h=1)=>`<i class="sk" style="width:${w};height:${h}em"></i>`;
+function drawLoading(){
+  heroPrev=null;heroAnim++;
+  $("hero").classList.add("ld");$("yrs").innerHTML="";
+  $("bigN").innerHTML=SK("1.1em",.85);
+  $("kp").innerHTML=["温泉地","都道府県","泉質","入浴時間"].map(l=>`<div><b>${SK("2em",.9)}</b><small>${l}</small></div>`).join("");
+  $("list").innerHTML=`<p class="mh">${SK("6em")}</p>`+[0,1,2].map(()=>`<div class="sk-card"><i class="sk sq"></i><div>${SK("60%")}${SK("40%",.8)}${SK("75%",.8)}</div></div>`).join("");
+  $("pass").innerHTML=`<div class="pan">${SK("8em",1.2)}<div class="sk-grid">${"<i class='sk'></i>".repeat(6)}</div></div><div class="pan">${SK("10em",1.2)}${SK("100%",4)}</div>`;
+}
 async function loadVisits(){
+  loading=true;render();
   const {data,error}=await sb.from("visits").select("*").order("date",{ascending:false});
-  if(error){toast("記録を読み込めませんでした");return}
-  visits=data.map(fromRow);render();loadCodes(visits.map(x=>x.name));
+  loading=false;
+  if(error){toast("記録を読み込めませんでした");render();hideSplash();return}
+  visits=data.map(fromRow);render();hideSplash();loadCodes(visits.map(x=>x.name));
 }
 
 function shown(){isDemo=!!who;return (who?fv:visits).slice().sort((a,b)=>b.date.localeCompare(a.date))}
@@ -132,12 +165,16 @@ function stats(v){
 }
 
 function render(){
+  $("bigL").textContent=who?`回の入湯（${who.name}さん）`:"回の入湯";$("tAdd").hidden=!!who;
+  if(loading){drawLoading();drawWho();return}
+  $("hero").classList.remove("ld");
   const all=shown(),v=inYear(all),s=stats(v);
   const yrs=[...new Set(all.map(x=>x.date.slice(0,4)))].sort().reverse();
   if(year!=="all"&&!yrs.includes(year))year="all";
   $("yrs").innerHTML=[["all","全期間"],...yrs.map(y=>[y,y])].map(([k,l])=>`<button data-y="${k}" aria-pressed="${k===year}" class="n">${l}</button>`).join("");
-  $("bigN").textContent=s.n;
-  $("kp").innerHTML=[[s.on,"温泉地"],[s.pr.size+"<small>/47</small>","都道府県"],[s.sp.size+"<small>/10</small>","泉質"],[Math.round(s.mins/6)/10+"<small>h</small>","入浴時間"]].map(([a,b])=>`<div><b class="n">${a}</b><small>${b}</small></div>`).join("");
+  const hrs=Math.round(s.mins/6)/10;
+  $("kp").innerHTML=[[`<span class="cu"></span>`,"温泉地"],[`<span class="cu"></span><small>/47</small>`,"都道府県"],[`<span class="cu"></span><small>/10</small>`,"泉質"],[`<span class="cu"></span><small>h</small>`,"入浴時間"]].map(([a,b])=>`<div><b class="n">${a}</b><small>${b}</small></div>`).join("");
+  countHero([[s.n,0],[s.on,0],[s.pr.size,0],[s.sp.size,0],[hrs,hrs%1?1:0]]);
   $("demo").hidden=true;$("tAdd").hidden=!!who;$("bigL").textContent=who?`回の入湯（${who.name}さん）`:"回の入湯";drawWho();if(tab==="map")drawMap();
   if(who&&!v.length&&!all.length){$("list").innerHTML=`<p class="empty">${esc(who.name)}さんの記録はまだないか、公開されていません</p>`}
   else if(!v.length){$("list").innerHTML=all.length?`<p class="empty">この期間の記録はまだありません</p>`:`<div class="empty first"><p><b>最初の入湯を記録しよう</b></p><p>温泉名を入れると泉質が入ります。施設の分析書を撮ると、pHや源泉温度も自動で入ります。</p><button class="save" id="firstAdd" type="button">記録する</button></div>`}
@@ -597,19 +634,21 @@ function drawWho(){
   $("who").innerHTML=`<button data-w="" aria-pressed="${!who}">自分</button>`+fr.map(r=>`<button data-w="${r.id}" aria-pressed="${who?.id===r.id}"${r.shares?"":' class="off"'}>${esc(r.name)}</button>`).join("");
 }
 async function setWho(id){
-  if(!id){who=null;fv=[];year="all";render();return}
+  if(!id){who=null;fv=[];year="all";loading=false;render();return}
   const r=board.find(b=>b.id===id);if(!r)return;
   if(!r.shares){toast(`${r.name}さんは記録を公開していません`);return}
-  who={id,name:r.name};fv=[];year="all";render();
+  who={id,name:r.name};fv=[];year="all";loading=true;render();
   const {data,error}=await sb.rpc("friend_visits",{fid:id});
   if(who?.id!==id)return;
-  if(error){toast("読み込めませんでした");return}
+  loading=false;
+  if(error){toast("読み込めませんでした");render();return}
   fv=(data||[]).map(fromF);render();loadCodes(fv.map(x=>x.name));
 }
 $("who").onclick=e=>{const b=e.target.closest("[data-w]");if(b)setWho(b.dataset.w||null)};
 async function loadFriends(){
   if(guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");
   $("myCode").textContent=profile?.friend_code||"------";
+  if(!board.length){const c=`<div class="sk-card"><i class="sk sq"></i><div>${SK("50%")}${SK("80%",.8)}</div></div>`;$("frs").innerHTML=c+c;$("feed").innerHTML=c+c}
   const [l,b,f]=await Promise.all([sb.rpc("friend_list"),sb.rpc("friend_board"),loadAllFriendVisits(true)]);
   const list=l.data||[];board=b.data||[];drawWho();
   $("reqs").innerHTML=list.filter(f=>f.status==="pending").map(f=>`<div class="req"><span>${esc(f.name)}${f.incoming?"さんから申請":"さんに申請中"}</span><div>${f.incoming?`<button class="ok" data-acc="${f.id}">承認</button><button data-rm="${f.id}">断る</button>`:`<button data-rm="${f.id}">取り消す</button>`}</div></div>`).join("");
@@ -715,6 +754,7 @@ let gF=null,mapReady=null,G=null,proj,gRoot,gP,gD,zoom,curK=1,selName=null,cent=
 const pkey=n=>n==="北海道"?n:n.replace(/[都府県]$/,"");
 const loadJS=u=>new Promise((r,j)=>{const e=document.createElement("script");e.src=u;e.onload=r;e.onerror=j;document.head.appendChild(e)});
 function showMap(){
+  if(!G)$("mapMsg").innerHTML='<span class="spin"></span>地図を読み込み中…';
   if(!mapReady)mapReady=(async()=>{
     await loadJS("https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js");
     await loadJS("https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js");
@@ -857,7 +897,7 @@ async function enter(user){
   if(me?.id===user.id)return;me=user;
   $("login").hidden=true;$("login").classList.remove("over");$("app").hidden=false;$("gBar").hidden=true;
   const {data}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();profile=data;
-  render();await migrateGuest();loadVisits();loadAnn();loadBoard();
+  loading=true;render();await migrateGuest();loadVisits();loadAnn();loadBoard();
 }
 // ---- お知らせ（管理者ページから出したもの。×を押した人には次のお知らせまで出さない）
 async function loadAnn(){
@@ -874,7 +914,7 @@ function paidReturn(){
 }
 async function boot(){
   paidReturn();
-  if(!SUPABASE_URL||!SUPABASE_ANON_KEY){$("setup").hidden=false;return}
+  if(!SUPABASE_URL||!SUPABASE_ANON_KEY){$("setup").hidden=false;hideSplash();return}
   sb=createClient(SUPABASE_URL.trim(),SUPABASE_ANON_KEY.trim(),{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((ev,s)=>{if(s?.user)enter(s.user)});
   const {data:{session}}=await sb.auth.getSession();

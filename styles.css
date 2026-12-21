@@ -335,3 +335,21 @@ input[type=date].in::-webkit-date-and-time-value{text-align:left}
 .rk-bar i{display:block;height:100%;background:var(--steam,var(--acc))}
 .rk-v{font-weight:800;font-size:16px;white-space:nowrap}
 .hd .back{color:var(--acc);font-weight:700;font-size:14px;min-width:60px;text-align:left}
+/* 読み込み中の形（0の代わり） */
+.sk{display:inline-block;vertical-align:middle;border-radius:7px;background:linear-gradient(90deg,var(--card2) 0,color-mix(in srgb,var(--card2),var(--ink) 9%) 50%,var(--card2) 100%);background-size:220% 100%;animation:shim 1.3s linear infinite}
+.hero .sk{background:linear-gradient(90deg,rgba(238,247,246,.12) 0,rgba(238,247,246,.26) 50%,rgba(238,247,246,.12) 100%);background-size:220% 100%}
+@keyframes shim{from{background-position:120% 0}to{background-position:-100% 0}}
+.big .sk{border-radius:12px;margin-bottom:6px}
+.sk-card{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;background:var(--card);border-radius:18px;padding:14px;margin-bottom:10px}
+.sk-card .sq{width:56px;height:56px;border-radius:14px}
+.sk-card div{display:grid;gap:8px}.sk-card div .sk{display:block}
+.pan>.sk{display:block;margin-bottom:12px}
+.sk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sk-grid .sk{height:64px;border-radius:14px}
+/* 読み込み中は、ヒーローの湯気がゆらぐ */
+.hero.ld svg.st{animation:steam 2.4s ease-in-out infinite}
+@keyframes steam{0%,100%{transform:translateY(0);opacity:.16}50%{transform:translateY(-8px);opacity:.3}}
+/* 画面切り替えはふわっと出す */
+.view:not([hidden]){animation:vin .28s ease-out both}
+@keyframes vin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--acc);animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
