@@ -34,13 +34,24 @@ supabase/functions/ai/index.ts     AI用の関数（Edge Function）
    （キーはここにだけ入れます。チャットやGitHubには貼らないでください）
 3. **Edge Functions → Deploy a new function → Via Editor**。名前を `ai` にして、`supabase/functions/ai/index.ts` の全文を貼り付けて **Deploy**
 
-### 4. ログインの設定（メールは使いません）
-ログインは「ユーザー名＋パスワード」です。内部では `ユーザー名@users.onsen-log.app` という形のアドレスで登録しますが、メールは送りません。
+### 4. ログインの設定
+ログイン画面は「Googleでログイン」がメインで、予備として「ユーザー名＋パスワード」も使えます。どちらもメールは送りません。
 
-1. **Authentication → Sign In / Providers → Email** を開き、**Confirm email** をオフにして保存
-2. **Authentication → URL Configuration** の Site URL に公開URL（例：`https://dev-sourin.github.io/onsen-log/`）を入れる
+**Googleログイン**
+1. https://console.cloud.google.com でプロジェクトを作る
+2. **Google Auth Platform**（または「OAuth 同意画面」）で、アプリ名・サポート用メールを入れて、対象を **外部** にする
+3. **クライアント** → **クライアントを作成** → 種類は **ウェブ アプリケーション**
+   - 承認済みのリダイレクト URI：`https://xpepdxbybcfvjxevsjzv.supabase.co/auth/v1/callback`
+4. 出てきた **クライアント ID** と **クライアント シークレット** を、Supabase の **Authentication → Sign In / Providers → Google** に入れて有効にする（シークレットはここにだけ入れる）
+5. Google側が「テスト中」のままだと、テストユーザーに登録した人しかログインできません。友だちに使ってもらうときは **公開（本番環境）** にする
 
-パスワードを忘れた人は自分では戻せません。管理者が **Authentication → Users** でその人を選び、パスワードを再設定してください。
+**ユーザー名＋パスワード（予備）**
+- **Authentication → Sign In / Providers → Email** の **Confirm email** をオフ
+- 内部では `ユーザー名@users.onsen-log.app` で登録します。パスワードを忘れた人は、管理者が **Authentication → Users** で再設定
+
+**共通**
+- **Authentication → URL Configuration** の Site URL と Redirect URLs に `https://dev-sourin.github.io/onsen-log/` を入れる
+- schema.sql を先に実行済みなら、`supabase/migrations/001_google_name.sql` も1回実行（Googleの名前を表示名にする）
 
 ### 5. config.js にキーを書く
 **Project Settings → API Keys** の Project URL と **publishable key** を `config.js` に書きます（ブラウザに置いてよい公開用の値です。secret key は書かないこと）。

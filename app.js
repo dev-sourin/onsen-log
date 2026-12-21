@@ -269,7 +269,7 @@ async function setRel(id,accept){
 
 // ---- settings
 async function openSet(){
-  $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.split("@")[0]}`:"";
+  $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.endsWith("@users.onsen-log.app")?me.email.split("@")[0]:me.email}`:"";
   $("shSet").classList.add("open");
   try{const r=await callAI({mode:"quota"}),q=r.quota;
     $("quota").innerHTML=`<div><b class="n">${q.web.used}/${q.web.limit}</b><small>Web検索</small></div><div><b class="n">${q.scan.used}/${q.scan.limit}</b><small>分析書の読み取り</small></div>`;
@@ -365,7 +365,10 @@ $("sX").onclick=()=>$("shSet").classList.remove("open");
 $("sSave").onclick=async()=>{const n=$("sName").value.trim().slice(0,20);if(!n)return;const {error}=await sb.from("profiles").update({name:n}).eq("id",me.id);if(error)toast("保存できませんでした");else{profile.name=n;toast("保存しました")}};
 $("sOut").onclick=async()=>{await sb.auth.signOut();location.reload()};
 
-// ---- login（ユーザー名＋パスワード。メールは送らない）
+// ---- login（Google。予備としてユーザー名＋パスワード）
+$("lGoogle").onclick=async()=>{$("lErr").textContent="";
+  const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
+  if(error)$("lErr").textContent="Googleでログインできませんでした："+error.message};
 const USER_RE=/^[a-z0-9_]{3,20}$/;
 const mailOf=u=>`${u}@users.onsen-log.app`;
 function creds(){const u=$("lUser").value.trim().toLowerCase(),p=$("lPass").value;
