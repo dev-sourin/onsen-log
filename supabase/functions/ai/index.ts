@@ -1,0 +1,126 @@
+// 湯めぐりログ：AIで温泉・施設を調べる／温泉分析書の写真を読む Supabase Edge Function
+// APIキー（ANTHROPIC_API_KEY）はここだけで使い、ブラウザには渡しません。
+// 一度調べた施設は facilities に保存し、次からは誰が調べてもAIを使わずに返します。
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const MODEL = Deno.env.get("AI_MODEL") || "claude-haiku-5-5";
+// 1か月あたりの回数（キャッシュから返した分は数えない）
+const LIMITS: Record<string, { web: number; scan: number }> = {
+  free: { web: 10, scan: 30 },
+  plus: { web: 100, scan: 300 },
+};
+const SP = ["単純温泉", "塩化物泉", "炭酸水素塩泉", "硫酸塩泉", "二酸化炭素泉", "含鉄泉", "酸性泉", "含よう素泉", "硫黄泉", "放射能泉"];
+const CLS = `springsは次の10分類の語だけを使う（泉質名から該当するものをすべて）: ${SP.join("、")}。`;
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const norm = (s: string) => (s || "").normalize("NFKC").replace(/\s+/g, "").replace(/温泉郷?$/, "").toLowerCase();
+const str = (v: unknown) => (v == null ? "" : String(v).trim()).slice(0, 300);
+const num = (v: unknown) => str(v).replace(/[^\d.〜~\-約]/g, "").replace(/~/g, "〜").slice(0, 20);
+
+function pickJson(text: string) {
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a < 0 || b < a) throw new Error("no json");
+  return JSON.parse(text.slice(a, b + 1));
+}
+function clean(r: any) {
+  const lat = parseFloat(r.lat), lng = parseFloat(r.lng);
+  const ok = isFinite(lat) && isFinite(lng) && lat > 20 && lat < 46 && lng > 122 && lng < 154;
+  return {
+    onsen: str(r.name), facility: str(r.facility), pref: str(r.pref).replace(/[県府都]$/, ""),
+    code: str(r.code).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3),
+    spring_name: str(r.springName), springs: (Array.isArray(r.springs) ? r.springs : []).map(String).filter((s: string) => SP.includes(s)),
+    temp: num(r.temp), ph: num(r.ph), source: str(r.source), address: str(r.address),
+    lat: ok ? lat : null, lng: ok ? lng : null, note: str(r.note).slice(0, 80),
+    sources: (Array.isArray(r.sources) ? r.sources : []).filter((x: any) => /^https:\/\//.test(x?.url || "")).slice(0, 3).map((x: any) => ({ title: str(x.title), url: str(x.url) })),
+  };
+}
+
+async function claude(content: unknown, search: boolean) {
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) throw new Error("ANTHROPIC_API_KEY が設定されていません");
+  const body: any = { model: MODEL, max_tokens: 1200, messages: [{ role: "user", content }] };
+  if (search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d?.error?.message || "AIの呼び出しに失敗しました");
+  const text = (d.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+  return pickJson(text);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+  try {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const auth = req.headers.get("Authorization") || "";
+    const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+    const { data: { user } } = await asUser.auth.getUser();
+    if (!user) return json({ error: "ログインしてください" }, 401);
+    const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+    const input = await req.json().catch(() => ({}));
+    const mode = String(input.mode || "");
+    const onsen = str(input.onsen), facility = str(input.facility);
+
+    // 今月の利用回数
+    const { data: prof } = await db.from("profiles").select("plan").eq("id", user.id).maybeSingle();
+    const lim = LIMITS[prof?.plan || "free"] || LIMITS.free;
+    const since = new Date(); since.setUTCDate(1); since.setUTCHours(0, 0, 0, 0);
+    const { data: used } = await db.from("ai_usage").select("kind").eq("user_id", user.id).eq("cached", false).gte("created_at", since.toISOString());
+    const count = { web: 0, scan: 0 } as Record<string, number>;
+    (used || []).forEach((u: any) => (count[u.kind] = (count[u.kind] || 0) + 1));
+    const quota = { plan: prof?.plan || "free", web: { used: count.web, limit: lim.web }, scan: { used: count.scan, limit: lim.scan } };
+    if (mode === "quota") return json({ quota });
+
+    if (mode === "web") {
+      if (!onsen && !facility) return json({ error: "温泉名か施設名を入れてください" }, 400);
+      const key = norm(onsen) + "|" + norm(facility);
+      const { data: hit } = await db.from("facilities").select("*").eq("key", key).maybeSingle();
+      if (hit) {
+        await db.from("ai_usage").insert({ user_id: user.id, kind: "web", cached: true });
+        return json({ result: hit, cached: true, quota });
+      }
+      if (count.web >= lim.web) return json({ error: "limit", quota }, 429);
+      const prompt = facility
+        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":緯度,"lng":経度,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。緯度経度がわからなければnull。`
+        : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":温泉街の緯度,"lng":経度,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}わからない項目は空文字か空配列にし、推測で埋めないこと。`;
+      const r = clean(await claude(prompt, true));
+      await db.from("ai_usage").insert({ user_id: user.id, kind: "web" });
+      count.web++;
+      const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, sources: r.sources, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
+      if (r.springs.length || r.spring_name || r.ph || r.temp) await db.from("facilities").upsert(row, { onConflict: "key", ignoreDuplicates: true });
+      return json({ result: { ...row, note: r.note }, cached: false, quota: { ...quota, web: { used: count.web, limit: lim.web } } });
+    }
+
+    if (mode === "scan") {
+      const img = String(input.image || "");
+      if (!img || img.length > 4_000_000) return json({ error: "画像が大きすぎるか、ありません" }, 400);
+      if (count.scan >= lim.scan) return json({ error: "limit", quota }, 429);
+      const r = clean(await claude([
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
+        { type: "text", text: `この写真は日本の温泉の「温泉分析書（成分表）」です。書かれている値だけを読み取り、JSONだけを返してください。形式: {"facility":"施設名や申請者名（書かれていれば）","springName":"泉質名をそのまま","springs":[],"source":"源泉名","temp":"源泉温度（湧出地の泉温。数字のみ）","ph":"pH値（数字のみ）","address":"湧出地（書かれていれば）"}。${CLS}読めない項目は空文字にし、推測しないこと。分析書でなければ全項目を空にすること。` },
+      ], false));
+      await db.from("ai_usage").insert({ user_id: user.id, kind: "scan" });
+      count.scan++;
+      // 施設名がわかっていれば、分析書の値をみんなのデータとして保存（Web検索の結果より優先）
+      if ((onsen || facility) && (r.spring_name || r.ph)) {
+        const key = norm(onsen) + "|" + norm(facility);
+        await db.from("facilities").upsert({ key, onsen, facility, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, origin: "scan", created_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "key" });
+      }
+      return json({ result: r, quota: { ...quota, scan: { used: count.scan, limit: lim.scan } } });
+    }
+    return json({ error: "mode" }, 400);
+  } catch (e) {
+    return json({ error: String((e as Error)?.message || e) }, 500);
+  }
+});

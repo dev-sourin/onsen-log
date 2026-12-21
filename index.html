@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>湯めぐりログ</title>
+<meta name="description" content="入った温泉を記録して、泉質・源泉温度・pHを集め、地図とランキングで友だちと比べられる温泉ログ。">
+<meta name="theme-color" content="#0d3b3e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="湯めぐりログ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="login" id="login" hidden><div class="box">
+<h1>♨ 湯めぐり<br>ログ</h1>
+<p>入った温泉を記録して、泉質や都道府県を集めて、友だちと比べよう。</p>
+<form id="lForm"><label class="f" style="color:#bfe0dc">メールアドレス<input class="in" id="lEmail" type="email" autocomplete="email" required></label>
+<button class="save" type="submit" id="lBtn">ログイン用のコードを送る</button></form>
+<form id="cForm" hidden><label class="f" style="color:#bfe0dc">メールに届いたコード<input class="in n" id="lCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+<button class="save" type="submit">ログイン</button><button type="button" id="lBack" class="gear" style="margin-top:8px">メールアドレスを変える</button></form>
+<p class="err" id="lErr"></p>
+<small>パスワードは不要です。初めての人も同じ手順で登録できます。</small>
+</div></div>
+<div class="login" id="setup" hidden><div class="box"><h1>あと少し</h1><p>config.js に Supabase の URL とキーを書くと動きます。手順は README を見てください。</p></div></div>
+<div id="app" hidden>
+
+
+<main>
+<header class="hero">
+<svg class="st" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"><path d="M30 12c-8 10 8 16 0 28M50 6c-8 12 8 18 0 32M70 12c-8 10 8 16 0 28"/><path d="M12 56c0 24 18 36 38 36s38-12 38-36"/></g></svg>
+<div class="top"><h1>♨ 湯めぐりログ</h1><button class="gear" id="tSet" aria-label="設定">設定</button></div>
+<div class="yrs" id="yrs"></div>
+<div class="big"><b class="n" id="bigN">0</b><span id="bigL">回の入湯</span></div>
+<div class="kp" id="kp"></div>
+<p class="demo" id="demo" hidden>表示中はサンプルの記録です。最初の記録を追加すると消えます。</p>
+</header>
+
+<section class="view" id="vLog">
+<div id="list"></div>
+</section>
+
+<section class="view" id="vMap" hidden>
+<div id="mapBox"><svg id="map" role="img" aria-label="入った温泉の地図"></svg><div class="mz"><button id="zIn" aria-label="拡大">＋</button><button id="zOut" aria-label="縮小">−</button><button id="zFit" aria-label="全体表示" style="font-size:13px">全体</button></div><p id="mapMsg">地図を読み込み中…</p></div>
+<p class="cred">点の大きさは入湯回数。薄い点は位置不明のため県の中心に表示。地図：国土数値情報（行政区域データ）国土交通省 を加工</p>
+<div id="mapSel"></div>
+</section>
+
+<section class="view" id="vFr" hidden>
+<div class="fr-code"><div><small>あなたのフレンドコード</small><b class="n" id="myCode">------</b></div><button id="shareCode">送る</button></div>
+<div class="pan"><h3>フレンドを追加</h3><p class="s">友だちのコードを入れて申請します。相手が承認するとランキングに出ます。</p>
+<form class="addf" id="addF"><input class="in n" id="fCodeIn" maxlength="6" placeholder="ABC123" autocomplete="off" aria-label="フレンドコード"><button type="submit">申請</button></form>
+<p class="note" id="addMsg"></p><div id="reqs"></div></div>
+<div class="pan"><h3>ランキング</h3><p class="s">フレンドに見えるのは回数と温泉名・県・泉質だけ。日付やメモは見えません。</p>
+<div class="met" id="met"></div><div id="board"></div><div id="cmp"></div></div>
+</section>
+
+<section class="view" id="vPass" hidden>
+<div id="pass"></div>
+</section>
+</main>
+
+<button class="add" id="tAdd" aria-label="記録を追加">＋</button>
+<div class="tab"><nav>
+<button id="tLog" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>ログ</button>
+<button id="tMap" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>地図</button>
+<button id="tFr" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .1 5.5 2.1 5.5 5.3"/></svg>フレンド</button>
+<button id="tPass" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3c-2 3 2 4 0 7M12 2c-2 3 2 5 0 8M16 3c-2 3 2 4 0 7M3 13c0 5 4 8 9 8s9-3 9-8"/></svg>パスポート</button>
+</nav></div>
+
+<div class="sh" id="shForm" role="dialog" aria-modal="true" aria-labelledby="fT"><div class="bd">
+<div class="grab"></div>
+<div class="hd"><button id="fX">キャンセル</button><h2 id="fT">入湯を記録</h2><span style="width:80px"></span></div>
+<form id="form">
+<label class="f">温泉名
+<input class="in" id="fName" autocomplete="off" placeholder="例：草津、有馬、乳頭…" required></label>
+<div id="sug"></div>
+<p class="note" id="srcNote"></p>
+<div class="row">
+<label class="f">日付<input class="in n" type="date" id="fDate" required></label>
+<label class="f">都道府県<input class="in" id="fPref" list="prefs"></label>
+<label class="f">コード<input class="in n" id="fCode" maxlength="3" placeholder="KSZ" style="text-transform:uppercase"></label>
+</div>
+<label class="f">施設・宿・共同浴場<input class="in" id="fFac" placeholder="例：西の河原露天風呂"></label>
+<div class="look" id="look">
+<button type="button" id="webBtn2">施設をWebで調べる<small>分析書のpH・源泉温度も</small></button>
+<label class="scan" id="scanL">分析書を撮影して読む<small>掲示の成分表から自動入力</small><input type="file" id="fScan" accept="image/*" hidden></label>
+</div>
+<p class="note" id="lookNote"></p><p class="note" id="quotaNote"></p>
+<details class="more" id="moreD"><summary>施設の詳細（源泉名・泉質名・住所）</summary>
+<label class="f">泉質名（分析書の表記）<input class="in" id="fSpName" placeholder="例：酸性・含硫黄-アルミニウム-硫酸塩・塩化物温泉"></label>
+<label class="f">源泉名<input class="in" id="fSrc" placeholder="例：湯畑源泉"></label>
+<label class="f">住所<input class="in" id="fAddr"></label>
+<p class="note" id="geoNote"></p>
+</details>
+<label class="f" id="spL">泉質（複数可）</label>
+<div class="pick" id="fSp" role="group" aria-labelledby="spL"></div>
+<div class="row">
+<label class="f">源泉温度 ℃<input class="in n" id="fTemp" inputmode="decimal" placeholder="約55"></label>
+<label class="f">pH<input class="in n" id="fPh" inputmode="decimal" placeholder="2.1"></label>
+<label class="f">入浴 分<input class="in n" id="fMin" inputmode="numeric" placeholder="30"></label>
+</div>
+<label class="f" id="rtL">評価</label>
+<div class="stars" id="fRate" role="group" aria-labelledby="rtL"></div>
+<label class="f">メモ（湯の色・におい・感触など）<textarea class="in" id="fMemo" rows="3"></textarea></label>
+<button class="save" type="submit">保存する</button>
+</form>
+</div></div>
+
+<div class="sh" id="shDet" role="dialog" aria-modal="true"><div class="bd det" id="det"></div></div>
+
+<datalist id="prefs"></datalist>
+
+
+<div class="sh" id="shSet" role="dialog" aria-modal="true" aria-labelledby="sT"><div class="bd">
+<div class="grab"></div>
+<div class="hd"><span style="width:60px"></span><h2 id="sT">設定</h2><button id="sX">閉じる</button></div>
+<label class="f">表示名（フレンドに見えます）<input class="in" id="sName" maxlength="20"></label>
+<button class="save" id="sSave" type="button" style="margin-top:10px">名前を保存</button>
+<h3 style="margin:22px 0 0;font-size:16px">今月のAI利用</h3>
+<div class="quota" id="quota"><div><b class="n">—</b><small>Web検索</small></div><div><b class="n">—</b><small>分析書の読み取り</small></div></div>
+<p class="note">すでに誰かが調べた施設は、回数を使わずに表示されます。</p>
+<button class="save" id="sOut" type="button" style="background:var(--card);color:var(--ink)">ログアウト</button>
+<p class="note" id="sEmail"></p>
+</div></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
