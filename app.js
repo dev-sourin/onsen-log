@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220152";
+const APP_V="202612220158";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -340,6 +340,14 @@ function applyCS(){const v=localStorage.getItem(LS_CS)||"wave";document.body.cla
 $("sCard").onclick=e=>{const b=e.target.closest("[data-cs]");if(!b)return;localStorage.setItem(LS_CS,b.dataset.cs);applyCS()};
 applyCS();
 // カード上部の「お湯」：泉質の色。泉質が2つ以上ならグラデーション
+const springColors=x=>{const sp=[...new Set((x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])))].filter(k=>SC[k]);return sp.length?sp.map(k=>SC[k]):null};
+// 記録を開いたときの「波紋」（上から見た湯面）。泉質の色、複数ならグラデーション
+function ripple(x){
+  const cs=springColors(x)||["#9fe3da"];
+  const stops=(cs.length>1?cs:[cs[0],cs[0]]).map((c,i,a)=>`<stop offset="${Math.round(i/(a.length-1)*100)}%" stop-color="${c}"/>`).join("");
+  const rings=[0,1,2,3].map(i=>`<circle cx="100" cy="100" r="96" style="animation-delay:-${i*1.75}s"/>`).join("");
+  return `<span class="rip" aria-hidden="true"><svg viewBox="0 0 200 200"><defs><linearGradient id="ripG" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient><radialGradient id="ripF"><stop offset="0%" stop-color="${cs[0]}" stop-opacity=".35"/><stop offset="70%" stop-color="${cs[cs.length-1]}" stop-opacity="0"/></radialGradient></defs><circle cx="100" cy="100" r="100" fill="url(#ripF)" stroke="none"/><g fill="none" stroke="url(#ripG)">${rings}</g><circle class="drop" cx="100" cy="100" r="5" fill="url(#ripG)" stroke="none"/></svg></span>`;
+}
 function liquid(x){
   const sp=[...new Set((x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])))].filter(k=>SC[k]);
   const cs=sp.length?sp.map(k=>SC[k]):["#9fb8b6"];
@@ -652,7 +660,7 @@ function openDet(id,fromRank){
   const x=shown().find(v=>v.id===id)||(fAll||[]).find(v=>v.id===id)||visits.find(v=>v.id===id);if(!x)return;
   const ro=isDemo||!!x.owner;const d=x.date.split("-");
   $("det").innerHTML=`<div class="grab"></div><div class="hd">${fromRank&&lastRank?'<button id="dBack" class="back">‹ ランキング</button>':'<span style="width:60px"></span>'}<h2>入湯記録</h2><button id="dX">閉じる</button></div>
-  <div class="tkt"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><span class="code n">${codeOf(x)}</span><span class="n" style="text-align:right;font-weight:700">${d[0]}<br>${+d[1]}月${+d[2]}日</span></div>
+  <div class="tkt">${ripple(x)}<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><span class="code n">${codeOf(x)}</span><span class="n" style="text-align:right;font-weight:700">${d[0]}<br>${+d[1]}月${+d[2]}日</span></div>
   <div style="font-size:24px;font-weight:900;margin-top:6px">${esc(x.name)}</div><div style="color:#bfe0dc;font-size:14px">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}
   <div class="g"><div><small>源泉温度</small><b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></div><div><small>pH</small><b class="n">${esc(x.ph||"—")}</b></div><div><small>入浴</small><b class="n">${x.min?esc(x.min)+"分":"—"}</b></div></div>
   <div style="margin-top:12px;color:var(--acc);font-size:20px">${"★".repeat(+x.rate||0)}</div></div>

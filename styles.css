@@ -528,3 +528,17 @@ body.cs-simple .liq{display:none}
 .lsrch{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .lsrch .in{flex:1;margin:0}
 .lsrch button{min-height:44px;padding:0 10px;font-weight:800;color:var(--mut);font-size:14px}
+/* 記録の詳細：上から見た湯面の波紋 */
+.tkt{position:relative;overflow:hidden;isolation:isolate}
+.tkt>*:not(.rip){position:relative;z-index:1}
+.rip{position:absolute;right:-120px;top:-10px;width:340px;height:340px;z-index:0;pointer-events:none;opacity:.9}
+.rip svg{width:100%;height:100%;overflow:visible}
+.rip g circle{stroke-width:1.6;transform-origin:100px 100px;animation:rip 7s cubic-bezier(.2,.6,.3,1) infinite;opacity:0}
+.rip .drop{transform-origin:100px 100px;animation:drop 7s ease-in-out infinite;opacity:.8}
+@keyframes rip{0%{transform:scale(.06);opacity:0;stroke-width:3}12%{opacity:.95}100%{transform:scale(1);opacity:0;stroke-width:.6}}
+@keyframes drop{0%,100%{transform:scale(1)}8%{transform:scale(1.8)}20%{transform:scale(.8)}}
+@media (prefers-reduced-motion:reduce){
+  .rip g circle{animation:none;opacity:.6}
+  .rip g circle:nth-child(1){transform:scale(.25)}.rip g circle:nth-child(2){transform:scale(.5)}.rip g circle:nth-child(3){transform:scale(.75);opacity:.4}.rip g circle:nth-child(4){transform:scale(1);opacity:.2}
+  .rip .drop{animation:none}}
+body.cs-simple .rip{display:none}
