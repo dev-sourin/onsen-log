@@ -477,3 +477,5 @@ body.hero-min .hero .who,body.hero-min .hero .yrs,body.hero-min .hero .big,body.
 body.hero-min .hero svg.st{width:120px;top:-20px}
 #bill .buy{grid-template-columns:1fr}
 body.hero-min .add{display:none}
+.plan .terms{font-size:12px;line-height:1.6;opacity:.85;margin:8px 0 0}
+.plan .terms a,#billNote a{color:inherit;text-decoration:underline}

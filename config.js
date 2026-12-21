@@ -8,4 +8,4 @@ export const SUPABASE_ANON_KEY = "sb_publishable_Ec5apyr7UH3Rry21D6bI8w_50mhtUsk
 export const GOOGLE_CLIENT_ID = "790086023285-0kv450k76pg6l5m4hlbcqem4uh6sqi92.apps.googleusercontent.com";
 
 // 特定商取引法に基づく表記に出す、販売する人の名前と連絡先のメールアドレス（本番の支払いを始める前に入れる）
-export const SELLER = { name: "", email: "" };
+export const SELLER = { name: "坂本壮凜", email: "develop.sourin@gmail.com" };

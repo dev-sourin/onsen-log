@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212220";
+const APP_V="202612212221";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -835,6 +835,7 @@ function drawPlan(){
   ${b?.plan_status==="past_due"?'<p class="warn">支払いができていません。「支払いの管理」からカードを確認してください。</p>':""}
   ${plus&&b?.can_manage?'<button type="button" id="bManage">支払いの管理・解約</button>':""}
   ${!plus&&b?.enabled?`<button type="button" id="bUp">plusにする　${yen(b.plus.amount)}/月</button>`:""}
+  ${!plus&&b?.enabled?`<p class="terms">月額${yen(b.plus.amount)}（税込）・毎月${b.plus.pt}pt。申し込み日から毎月自動で更新されます。いつでも解約でき、解約後も支払い済みの期間の終わりまで使えます。解約は、このカードの「支払いの管理・解約」から行えます。<a href="tokushoho.html">特定商取引法に基づく表記</a></p>`:""}
   ${!plus&&b?.can_manage?'<button type="button" class="lnk" id="bManage">支払いの履歴・領収書</button>':""}
   ${b?.test?'<em>テスト中：本物のカードでは支払えません</em>':""}`;
   if($("bManage"))$("bManage").onclick=e=>goBill({mode:"portal"},e.currentTarget);
@@ -875,7 +876,7 @@ async function loadBill(){
   $("bPackD").textContent=`${b.pack.pt}pt（${ex(b.pack.pt)}）`;$("bPackP").textContent=yen(b.pack.amount);
   $("bPlusD").textContent=`毎月${b.plus.pt}pt（${ex(b.plus.pt)}）`;$("bPlusP").textContent=`${yen(b.plus.amount)}/月`;
   $("bPlus").hidden=true; // plusプランは上の「いまのプラン」から申し込む
-  $("billNote").textContent=b.test?"テスト中：本物のカードでは支払えません。テスト用のカード番号 4242 4242 4242 4242 で試せます。":"";
+  $("billNote").innerHTML=`1回払い（${yen(b.pack.amount)}・税込）で、自動で更新はされません。追加したポイントに期限はありません。購入後の返金はお受けしていません。<a href="tokushoho.html">特定商取引法に基づく表記</a>`+(b.test?"<br>テスト中：本物のカードでは支払えません。テスト用のカード番号 4242 4242 4242 4242 で試せます。":"");
 }
 async function goBill(body,btn){
   btn.setAttribute("aria-busy","true");
