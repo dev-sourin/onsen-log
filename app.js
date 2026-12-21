@@ -61,11 +61,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const num=s=>{const m=String(s??"").match(/-?\d+(\.\d+)?/);return m?parseFloat(m[0]):null};
 const str=v=>v==null?"":String(v).trim();
-const SAMPLE=[
-{id:"s1",date:"2026-11-23",name:"草津温泉",pref:"群馬",code:"KSZ",lat:36.623,lng:138.596,fac:"西の河原露天風呂",sp:["酸性泉","硫黄泉"],temp:"約50〜95",ph:"2.1",min:40,rate:5,memo:"硫黄の香りが強い。肌がピリッとする。"},
-{id:"s2",date:"2026-10-12",name:"有馬温泉",pref:"兵庫",code:"ARM",lat:34.798,lng:135.248,fac:"金の湯",sp:["塩化物泉","含鉄泉"],temp:"",ph:"",min:25,rate:4,memo:"赤茶色の金泉。しょっぱい。"},
-{id:"s3",date:"2026-08-03",name:"道後温泉",pref:"愛媛",code:"DGO",lat:33.852,lng:132.786,fac:"本館",sp:["単純温泉"],temp:"",ph:"",min:30,rate:4,memo:""}
-];
+
 
 let sb=null,me=null,profile=null;
 let visits=[],isDemo=false,year="all",tab="log",editId=null,selSp=new Set(),rate=0,geo=null,shared=[];
@@ -80,7 +76,7 @@ async function loadVisits(){
   visits=data.map(fromRow);render();
 }
 
-function shown(){const v=visits.length?visits:SAMPLE;isDemo=!visits.length;return v.slice().sort((a,b)=>b.date.localeCompare(a.date))}
+function shown(){isDemo=false;return visits.slice().sort((a,b)=>b.date.localeCompare(a.date))}
 function inYear(v){return year==="all"?v:v.filter(x=>x.date.startsWith(year))}
 function stats(v){
   const pr=new Set(v.map(x=>x.pref).filter(Boolean)),sp=new Set(v.flatMap(x=>x.sp||[])),on=new Set(v.map(x=>x.name));
@@ -97,7 +93,7 @@ function render(){
   $("bigN").textContent=s.n;
   $("kp").innerHTML=[[s.on,"温泉地"],[s.pr.size+"<small>/47</small>","都道府県"],[s.sp.size+"<small>/10</small>","泉質"],[Math.round(s.mins/6)/10+"<small>h</small>","入浴時間"]].map(([a,b])=>`<div><b class="n">${a}</b><small>${b}</small></div>`).join("");
   $("demo").hidden=!isDemo;if(tab==="map")drawMap();
-  if(!v.length){$("list").innerHTML=`<p class="empty">この期間の記録はまだありません</p>`}
+  if(!v.length){$("list").innerHTML=all.length?`<p class="empty">この期間の記録はまだありません</p>`:`<div class="empty first"><p><b>最初の入湯を記録しよう</b></p><p>温泉名を入れると泉質が入ります。施設の分析書を撮ると、pHや源泉温度も自動で入ります。</p><button class="save" id="firstAdd" type="button">記録する</button></div>`}
   else{let last="",h="";for(const x of v){const m=x.date.slice(0,7);if(m!==last){h+=`<p class="mh n">${+m.slice(0,4)}年${+m.slice(5)}月</p>`;last=m}h+=card(x)}$("list").innerHTML=h}
   const months=Array(12).fill(0);v.forEach(x=>months[+x.date.slice(5,7)-1]++);const mm=Math.max(1,...months);
   const cnt={};v.forEach(x=>(x.sp||[]).forEach(k=>cnt[k]=(cnt[k]||0)+1));const cm=Math.max(1,...Object.values(cnt));
@@ -337,7 +333,7 @@ function drawSel(pts){
 
 // ---- events
 $("yrs").onclick=e=>{const b=e.target.closest("[data-y]");if(b){year=b.dataset.y;render()}};
-$("list").onclick=e=>{const b=e.target.closest(".tk");if(b)openDet(b.dataset.id)};
+$("list").onclick=e=>{if(e.target.id==="firstAdd")return openForm();const b=e.target.closest(".tk");if(b)openDet(b.dataset.id)};
 $("tLog").onclick=()=>setTab("log");$("tMap").onclick=()=>setTab("map");$("tFr").onclick=()=>setTab("fr");$("tPass").onclick=()=>setTab("pass");
 $("tAdd").onclick=()=>openForm();$("tSet").onclick=openSet;
 $("webBtn2").onclick=lookup;$("fScan").onchange=e=>scan(e.target.files[0]);
@@ -397,4 +393,20 @@ async function boot(){
   if(session?.user)enter(session.user);else $("login").hidden=false;
 }
 boot();
+
+// ---- iPhoneで初めて開いたとき：ホーム画面に追加する方法
+(function(){
+  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  let seen=false;try{seen=localStorage.getItem("a2hs-seen")==="1"}catch(e){}
+  if(!ios||standalone||seen)return;
+  const inApp=/Line\/|Instagram|FBAN|FBAV|Twitter|MicroMessenger/i.test(ua);
+  const safari=/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)&&!inApp;
+  $("a2hsBody").innerHTML=inApp
+    ?`<p>いまはアプリの中のブラウザで開いています。右上か右下の「…」から<b>「Safariで開く」</b>（または「ブラウザで開く」）を選んでから、もう一度この案内に沿って追加してください。</p>`
+    :`<ol><li>画面下の<b>共有ボタン</b>（四角から矢印が上に出たマーク）を押す。見当たらないときは「…」を押すと出てきます</li><li>メニューを下へ送って<b>「ホーム画面に追加」</b>を押す</li><li>右上の<b>「追加」</b>を押す</li></ol><p>ホーム画面にできた「湯めぐり」のアイコンから開くと、アプリのように全画面で使えます。${safari?"":"うまくいかないときは、Safariで開いてから試してください。"}</p>`;
+  $("a2hs").hidden=false;
+  const close=()=>{$("a2hs").hidden=true;try{localStorage.setItem("a2hs-seen","1")}catch(e){}};
+  $("a2hsX").onclick=close;$("a2hsLater").onclick=()=>{$("a2hs").hidden=true};
+})();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

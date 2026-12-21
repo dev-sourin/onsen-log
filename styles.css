@@ -163,3 +163,11 @@ label.f{display:block;margin-top:12px;font-size:13px;font-weight:700;color:var(-
 .quota small{display:block;color:var(--mut);font-size:12px}
 .sug .tag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--card2);color:var(--mut);margin-left:4px}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw}
+.first{background:var(--card);border-radius:20px;padding:24px 18px;color:var(--ink)}
+.first p{margin:0 0 8px;color:var(--mut)}.first p b{color:var(--ink);font-size:18px}
+.a2hs{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.a2hs-card{background:var(--bg);color:var(--ink);border-radius:22px;padding:22px 18px calc(14px + env(safe-area-inset-bottom));width:100%;max-width:440px;animation:up .22s ease-out}
+.a2hs-card img{border-radius:14px;display:block}
+.a2hs-card h2{font-size:21px;line-height:1.35;margin:12px 0 8px;font-weight:900}
+.a2hs-card ol{padding-left:1.3em;margin:8px 0}.a2hs-card li{margin:6px 0}
+.a2hs-card p{font-size:14px;color:var(--mut);margin:8px 0}
