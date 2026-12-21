@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212022";
+const APP_V="202612212023";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -177,7 +177,7 @@ function drawPass(v,s,all){
   const box=(a,b)=>`<div><b class="n">${a}</b><small>${b}</small></div>`;
   // 記録ごとに、どの温泉・施設（・源泉）の値かを添える
   const where=r=>`${esc(r.x.name)}${r.x.fac?"・"+esc(r.x.fac):""}${r.o?.source?`（${esc(r.o.source)}）`:""}`;
-  const recBox=(r,label,fmt)=>r?`<button type="button" class="rb" data-id="${esc(r.x.id)}"><b class="n">${fmt(r.val)}</b><small>${label}</small><span class="rw">${where(r)}</span></button>`:box("—",label);
+  const recBox=(r,label,fmt,rk)=>r?`<button type="button" class="rb" data-rk="${rk}"><b class="n">${fmt(r.val)}</b><small>${label}</small><span class="rw">${where(r)}</span></button>`:box("—",label);
   const byDate=v.slice().sort((a,b)=>a.date.localeCompare(b.date));
   const firstV=byDate.length?{x:byDate[0]}:null,lastV=byDate.length?{x:byDate[byDate.length-1]}:null;
   const r5=v.filter(x=>+x.rate>0).sort((a,b)=>b.rate-a.rate||b.date.localeCompare(a.date)),best1=r5.length?{x:r5[0]}:null;
@@ -188,11 +188,11 @@ function drawPass(v,s,all){
   h+=`<div class="pan"><h3>泉質コレクション</h3><p class="s">環境省の療養泉10分類のうち <b class="n">${s.sp.size}</b> 種類</p>
   <div class="sp">${SP.map(([k,c])=>`<div class="${s.sp.has(k)?"on":""}" style="${s.sp.has(k)?"background:"+c:""}">${k.replace("泉","").replace("温","")}${s.sp.has(k)?`<b class="n">${cnt[k]}</b>`:""}</div>`).join("")}</div>
   ${s.sp.size<10?`<p class="s" style="margin-top:10px">まだの泉質：${SP.filter(([k])=>!s.sp.has(k)).map(([k])=>k).join("・")}</p>`:""}</div>
-  <div class="pan"><h3>記録</h3><p class="s">押すと、その記録を開きます</p><div class="rec rrec">
-  ${recBox(ext(v,"temp",1),"最高の源泉温度",n=>n+"℃")}${recBox(ext(v,"temp",-1),"最低の源泉温度",n=>n+"℃")}
-  ${recBox(ext(v,"ph",-1),"いちばん酸性",n=>"pH "+n)}${recBox(ext(v,"ph",1),"いちばんアルカリ性",n=>"pH "+n)}
-  ${recBox(best1,"いちばん評価が高い",()=>"★"+best1.x.rate)}${recBox(firstV,firstV?`はじめての入湯（${firstV.x.date.slice(0,4)}年）`:"はじめての入湯",()=>fmtMD(firstV.x.date))}
-  ${recBox(lastV,"最後の入湯",()=>days<=0?"今日":days+"日前")}${box(bestM?bestM[1].length+"回":"—",bestM?`いちばん入った月（${+bestM[0].slice(0,4)}/${+bestM[0].slice(5)}）<br><span class="rw">${esc(topName(bestM[1]))}</span>`:"いちばん入った月")}</div>
+  <div class="pan"><h3>記録</h3><p class="s">押すと、ほかの温泉も並べたランキングが出ます</p><div class="rec rrec">
+  ${recBox(ext(v,"temp",1),"最高の源泉温度",n=>n+"℃","tempHi")}${recBox(ext(v,"temp",-1),"最低の源泉温度",n=>n+"℃","tempLo")}
+  ${recBox(ext(v,"ph",-1),"いちばん酸性",n=>"pH "+n,"phLo")}${recBox(ext(v,"ph",1),"いちばんアルカリ性",n=>"pH "+n,"phHi")}
+  ${recBox(best1,"いちばん評価が高い",()=>"★"+best1.x.rate,"rate")}${recBox(firstV,firstV?`はじめての入湯（${firstV.x.date.slice(0,4)}年）`:"はじめての入湯",()=>fmtMD(firstV.x.date),"first")}
+  ${recBox(lastV,"最後の入湯",()=>days<=0?"今日":days+"日前","last")}${box(bestM?bestM[1].length+"回":"—",bestM?`いちばん入った月（${+bestM[0].slice(0,4)}/${+bestM[0].slice(5)}）<br><span class="rw">${esc(topName(bestM[1]))}</span>`:"いちばん入った月")}</div>
   <p class="s" style="margin-top:10px">分析書の値がある記録：${withAna}件 ／ 源泉温度がある記録：${temps.length}件 ／ pHがある記録：${phs.length}件</p></div>
   <div class="pan"><h3>よく行く温泉地</h3>${hbars(top.map(([k,n])=>[k,n]),"回")}</div>
   ${best.length?`<div class="pan"><h3>評価の高い温泉</h3><div class="rank">${best.map(([k,r,n])=>`<div><span>${esc(k)}</span><i style="width:${r/5*100}%;background:#f6c64f"></i><b class="n">★${r.toFixed(1)}</b></div>`).join("")}</div></div>`:""}
@@ -205,7 +205,7 @@ function drawPass(v,s,all){
   <div class="pan"><h3>曜日別</h3>${hbars(wd.map((n,i)=>[WD[i]+"曜",n,i===0||i===6?"#e8543a":""]),"回")}</div>
   ${year==="all"&&yrs.length>1?`<div class="pan"><h3>年ごとの入湯回数</h3>${hbars(yrs.map(([y,l])=>[y+"年",l.length]),"回")}</div>`:""}`;
   $("pass").innerHTML=h;
-  $("pass").onclick=e=>{const b=e.target.closest(".rb[data-id]");if(b)openDet(b.dataset.id)};
+  $("pass").onclick=e=>{const b=e.target.closest(".rb[data-rk]");if(b)openRank(b.dataset.rk,v)};
 }
 function chips(sp){return `<div class="chips">${(sp||[]).map(k=>`<span class="chip" style="background:${SC[k]||"#ccc"}">${esc(k)}</span>`).join("")}</div>`}
 // ---- 温泉地の3文字略号：みんなで共有する台帳（onsen_codes）の値をいつも使う
@@ -524,10 +524,12 @@ async function del(id){
   if(error){toast("削除できませんでした");return}
   visits=visits.filter(v=>v.id!==id);closeDet();render();
 }
-function openDet(id){
+let lastRank=null;
+function openDet(id,fromRank){
+  $("det").onclick=null;
   const x=shown().find(v=>v.id===id)||(fAll||[]).find(v=>v.id===id);if(!x)return;
   const ro=isDemo||!!x.owner;const d=x.date.split("-");
-  $("det").innerHTML=`<div class="grab"></div><div class="hd"><span style="width:60px"></span><h2>入湯記録</h2><button id="dX">閉じる</button></div>
+  $("det").innerHTML=`<div class="grab"></div><div class="hd">${fromRank&&lastRank?'<button id="dBack" class="back">‹ ランキング</button>':'<span style="width:60px"></span>'}<h2>入湯記録</h2><button id="dX">閉じる</button></div>
   <div class="tkt"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><span class="code n">${codeOf(x)}</span><span class="n" style="text-align:right;font-weight:700">${d[0]}<br>${+d[1]}月${+d[2]}日</span></div>
   <div style="font-size:24px;font-weight:900;margin-top:6px">${esc(x.name)}</div><div style="color:#bfe0dc;font-size:14px">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}
   <div class="g"><div><small>源泉温度</small><b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></div><div><small>pH</small><b class="n">${esc(x.ph||"—")}</b></div><div><small>入浴</small><b class="n">${x.min?esc(x.min)+"分":"—"}</b></div></div>
@@ -538,11 +540,41 @@ function openDet(id){
   ${x.lat!=null?`<p class="note"><a href="https://www.google.com/maps/search/?api=1&query=${+x.lat},${+x.lng}" target="_blank" rel="noopener">Googleマップで開く</a></p>`:""}
   ${x.memo?`<div class="memo">${esc(x.memo)}</div>`:""}
   ${ro?`<p class="note">${esc(x.ownerName||who?.name||"")}さんの記録です。メモは本人だけが見られます。</p>`:`<div class="act"><button id="dE">編集</button><button class="del" id="dD">削除</button></div>`}`;
+  if(fromRank&&lastRank)$("dBack").onclick=()=>openRank(lastRank.k,lastRank.v);
   $("shDet").classList.add("open");
   $("dX").onclick=closeDet;
   if(!ro){$("dE").onclick=()=>{closeDet();openForm(x)};let armed=false;$("dD").onclick=()=>{if(armed)return del(x.id);armed=true;$("dD").textContent="もう一度押して削除";}}
 }
 function closeDet(){$("shDet").classList.remove("open")}
+// ---- 記録のランキング（パスポートの「記録」の欄を押したとき）
+const RANK={
+  tempHi:["源泉温度が高い順","temp",-1,n=>n+"℃"],tempLo:["源泉温度が低い順","temp",1,n=>n+"℃"],
+  phLo:["酸性が強い順（pHが低い順）","ph",1,n=>"pH "+n],phHi:["アルカリ性が強い順（pHが高い順）","ph",-1,n=>"pH "+n],
+  rate:["評価が高い順","rate",-1,n=>"★"+n],first:["古い順","date",1,d=>fmtMD(d)+"（"+d.slice(0,4)+"）"],last:["新しい順","date",-1,d=>fmtMD(d)+"（"+d.slice(0,4)+"）"]};
+const RPAIR={tempHi:"tempLo",tempLo:"tempHi",phLo:"phHi",phHi:"phLo",first:"last",last:"first"};
+function openRank(k,v){
+  lastRank={k,v};
+  const [title,key,dir,fmt]=RANK[k];
+  // 源泉温度・pHは、2本目以降の源泉も1行ずつ並べる
+  let rows=[];
+  for(const x of v){
+    if(key==="temp"||key==="ph"){for(const o of[null,...(x.others||[])]){const n=num(o?o[key]:x[key]);if(n!=null)rows.push({x,o,val:n})}}
+    else if(key==="rate"){if(+x.rate>0)rows.push({x,val:+x.rate})}
+    else rows.push({x,val:x.date});
+  }
+  rows.sort((a,b)=>{const c=key==="date"?String(a.val).localeCompare(String(b.val)):a.val-b.val;return c*dir||b.x.date.localeCompare(a.x.date)});
+  const vals=rows.map(r=>r.val),mx=Math.max(...vals.filter(n=>typeof n==="number"),1),mn=Math.min(...vals.filter(n=>typeof n==="number"),0);
+  const bar=r=>typeof r.val!=="number"?"":`<i style="width:${Math.max(4,(r.val-Math.min(mn,0))/Math.max(1e-9,mx-Math.min(mn,0))*100)}%"></i>`;
+  const missing=key==="temp"||key==="ph"?v.filter(x=>num(x[key])==null&&!(x.others||[]).some(o=>num(o[key])!=null)).length:0;
+  $("det").innerHTML=`<div class="grab"></div><div class="hd"><span style="width:60px"></span><h2>${who?esc(who.name)+"さんの":""}記録のランキング</h2><button id="dX">閉じる</button></div>
+  <div class="rk-h"><b>${title}</b>${RPAIR[k]?`<button type="button" class="rk-sw" data-rk="${RPAIR[k]}">逆の順にする</button>`:""}</div>
+  <ol class="rk">${rows.map((r,i)=>`<li><button type="button" data-id="${esc(r.x.id)}"><span class="rk-n n">${i+1}</span><span class="rk-m"><b>${esc(r.x.name)}${r.x.fac?"・"+esc(r.x.fac):""}</b><small>${r.o?.source?esc(r.o.source)+"・":r.x.src&&(key==="temp"||key==="ph")&&(r.x.others||[]).length?esc(r.x.src)+"・":""}${fmtMD(r.x.date)}（${r.x.date.slice(0,4)}）${r.x.pref?"・"+esc(r.x.pref):""}</small><span class="rk-bar">${bar(r)}</span></span><b class="rk-v n">${fmt(r.val)}</b></button></li>`).join("")}</ol>
+  ${rows.length?"":'<p class="empty">まだ記録がありません</p>'}
+  ${missing?`<p class="note">${key==="temp"?"源泉温度":"pH"}が入っていない記録が${missing}件あります。記録を開いてAI検索や分析書の撮影で埋めると、ここに並びます。</p>`:""}`;
+  $("dX").onclick=closeDet;
+  $("det").onclick=e=>{const sw=e.target.closest(".rk-sw");if(sw){openRank(sw.dataset.rk,v);return}const b=e.target.closest(".rk [data-id]");if(b)openDet(b.dataset.id,true)};
+  $("shDet").classList.add("open");$("det").scrollTop=0;
+}
 
 // ---- friends
 let metric="springs",pick=null;
