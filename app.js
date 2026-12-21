@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220221";
+const APP_V="202612220222";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -112,12 +112,12 @@ async function migrateGuest(){
   if(error){toast("ブラウザの記録を移せませんでした。もう一度ログインし直してください");return}
   localStorage.removeItem(GKEY);toast(`ブラウザの記録${list.length}件をアカウントに保存しました`);
 }
-// ---- 起動時のロゴ（データが届くまで出しておく。最低0.9秒は見せて、ちらつかないようにする）
+// ---- 起動時のパスポート（スタンプが押されていく。データが届くまで出し、最低1.9秒は見せる）
 const T0=performance.now();let splashOut;const splashDone=new Promise(r=>splashOut=r);
 function hideSplash(){
   const sp=$("splash");if(!sp){splashOut();return}
   if(sp.dataset.h)return;sp.dataset.h="1";
-  setTimeout(()=>{sp.classList.add("out");splashOut();setTimeout(()=>sp.remove(),500)},Math.max(0,900-(performance.now()-T0)));
+  setTimeout(()=>{sp.classList.add("out");splashOut();setTimeout(()=>sp.remove(),500)},Math.max(0,1900-(performance.now()-T0)));
 }
 // ---- 読み込み中（自分の記録・フレンドの記録を取りに行っている間は、0ではなく読み込み中の形を出す）
 let loading=false;
