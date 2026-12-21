@@ -5,7 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const LIMITS = { free: { web: 10, scan: 30 }, plus: { web: 100, scan: 300 } }; // ai/index.ts と同じ
+const LIMITS = { free: { web: 10, scan: 30 }, plus: { web: 50, scan: 150 } }; // ai/index.ts の初期値と同じ
 const norm = (s) => (s || "").normalize("NFKC").replace(/\s+/g, "").replace(/温泉郷?$/, "").toLowerCase(); // ai/index.ts と同じ
 const fmtD = (t) => (t ? new Date(t).toLocaleDateString("ja-JP", { year: "numeric", month: "numeric", day: "numeric" }) : "—");
 const fmtDT = (t) => (t ? new Date(t).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -25,7 +25,7 @@ const loaded = {};
 function view(v) {
   document.querySelectorAll("#seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
   document.querySelectorAll(".v").forEach((s) => (s.hidden = s.id !== v));
-  if (!loaded[v]) { loaded[v] = true; ({ vSum: loadSum, vUsr: loadUsers, vFac: loadFac, vAnn: loadAnn })[v](); }
+  if (!loaded[v]) { loaded[v] = true; ({ vSum: loadSum, vUsr: loadUsers, vFac: loadFac, vPro: loadPromo, vAnn: loadAnn })[v](); }
   scrollTo(0, 0);
 }
 $("seg").onclick = (e) => { const b = e.target.closest("button"); if (b) view(b.dataset.v); };
@@ -50,8 +50,10 @@ async function loadSum() {
     + k(s.visits, "記録の合計") + k(s.visits30, "直近30日の記録") + k(s.facilities, "施設データ") + k(s.friends, "フレンドのつながり");
   lastAi = s.ai || { web: 0, scan: 0, cached: 0 };
   const tot = lastAi.web + lastAi.cached;
+  lastAi.failed = lastAi.failed || 0; lastAi.bonus = lastAi.bonus || 0;
   $("aiTitle").textContent = `今月のAI（${new Date(s.month).getMonth() + 1}月1日から）`;
-  $("kAi").innerHTML = k(lastAi.web, "Web検索（有料）") + k(lastAi.scan, "分析書の読み取り") + k(lastAi.cached, "キャッシュで無料") + `<div><b>${tot ? Math.round((lastAi.cached / tot) * 100) : 0}%</b><small>Web検索のキャッシュ率</small></div>`;
+  $("kAi").innerHTML = k(lastAi.web, "Web検索（有料）") + k(lastAi.scan, "分析書の読み取り") + k(lastAi.cached, "キャッシュで無料") + `<div><b>${tot ? Math.round((lastAi.cached / tot) * 100) : 0}%</b><small>Web検索のキャッシュ率</small></div>`
+    + k(lastAi.failed, "何も取れず数えなかった回") + k(lastAi.bonus, "追加回数から使った回") + k(s.packs, "回数パックの購入") + k(s.promos, "コードが使われた回");
   drawCost();
   drawChart(s.daily || []);
 }
@@ -87,16 +89,28 @@ async function loadUsers() {
       <div class="t"><b>${esc(u.name || "（名前なし）")}</b><span>${u.is_admin ? '<span class="badge adm">管理者</span> ' : ""}<span class="badge ${u.plan === "plus" ? "plus" : ""}">${esc(u.plan)}</span></span></div>
       <div class="m">${esc(login)}・コード ${esc(u.friend_code)}</div>
       <div class="m">登録 ${fmtD(u.created_at)}・最終ログイン ${fmtDT(u.last_sign_in)}</div>
-      <div class="nums"><span>記録 <b>${u.visits}</b></span><span>Web検索 <b>${u.web_used}/${lim.web}</b></span><span>分析書 <b>${u.scan_used}/${lim.scan}</b></span></div>
-      <div class="plan"><button data-plan="free" aria-pressed="${u.plan !== "plus"}">free</button><button data-plan="plus" aria-pressed="${u.plan === "plus"}">plus</button></div>
+      <div class="nums"><span>記録 <b>${u.visits}</b></span><span>Web検索 <b>${u.web_used}/${lim.web}</b></span><span>分析書 <b>${u.scan_used}/${lim.scan}</b></span><span>追加の残り Web <b>${u.bonus_web ?? 0}</b>・分析書 <b>${u.bonus_scan ?? 0}</b></span></div>
+      ${u.plan_status ? `<div class="m">支払い：${esc(u.plan_status)}${u.plan_until ? `・期間の終わり ${fmtD(u.plan_until)}` : ""}</div>` : ""}
+      <div class="plan"><button data-plan="free" aria-pressed="${u.plan !== "plus"}">free</button><button data-plan="plus" aria-pressed="${u.plan === "plus"}">plus</button><button data-grant="1">回数を追加</button></div>
     </div>`;
   }).join("") || '<p class="empty">見つかりません</p>';
 }
 $("uQ").oninput = debounce(loadUsers);
 $("uList").onclick = async (e) => {
+  const g = e.target.closest("[data-grant]");
+  if (g) {
+    const card = g.closest(".it"), name = card.querySelector(".t b").textContent;
+    const w = parseInt(prompt(`${name} さんに追加する Web検索 の回数`, "5") ?? ""); if (!Number.isFinite(w)) return;
+    const sc = parseInt(prompt(`${name} さんに追加する 分析書 の回数`, "0") ?? ""); if (!Number.isFinite(sc)) return;
+    if (w < 0 || sc < 0 || w + sc === 0) return toast("1回以上にしてください");
+    const memo = prompt("メモ（任意。例：不具合のおわび）", "") || null;
+    const { error } = await sb.rpc("admin_grant", { uid: card.dataset.id, add_web: w, add_scan: sc, memo });
+    if (error) return toast("追加できませんでした");
+    toast("追加しました"); return loadUsers();
+  }
   const b = e.target.closest("[data-plan]"); if (!b || b.getAttribute("aria-pressed") === "true") return;
   const card = b.closest(".it"), name = card.querySelector(".t b").textContent, p = b.dataset.plan;
-  if (!confirm(`${name} さんを ${p} プランにしますか？`)) return;
+  if (!confirm(`${name} さんを ${p} プランにしますか？\n（Stripeで支払っている人の場合、次の支払いの通知で元に戻ることがあります）`)) return;
   const { error } = await sb.rpc("admin_set_plan", { uid: card.dataset.id, new_plan: p });
   if (error) return toast("変更できませんでした");
   toast(`${p} プランにしました`); loadUsers();
@@ -168,6 +182,56 @@ $("eDel").onclick = async () => {
   const { data, error } = await sb.from("facilities").delete().eq("id", editing.id).select();
   if (error || !data?.length) return ($("eErr").textContent = "削除できませんでした");
   toast("削除しました"); closeFac(); loadFac();
+};
+
+// ---- プロモーションコード
+const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 読み間違えやすい O/0・I/1 は使わない
+function genCode() {
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  const s = [...r].map((x) => ALPH[x % ALPH.length]).join("");
+  return "YU-" + s.slice(0, 4) + "-" + s.slice(4);
+}
+$("pGen").onclick = () => ($("pCode").value = genCode());
+$("pCode").oninput = () => ($("pCode").value = $("pCode").value.toUpperCase().replace(/[^A-Z0-9-]/g, ""));
+async function loadPromo() {
+  const { data, error } = await sb.rpc("admin_promos");
+  if (error) return toast("読み込めませんでした（005_billing.sql は実行しましたか？）");
+  const now = Date.now();
+  $("pList").innerHTML = data.map((p) => {
+    const expired = p.expires_at && new Date(p.expires_at).getTime() < now, full = p.max_uses != null && p.uses >= p.max_uses;
+    const st = !p.active ? ["off", "停止中"] : expired ? ["off", "期限切れ"] : full ? ["off", "上限に達した"] : ["adm", "使える"];
+    return `<div class="it" data-code="${esc(p.code)}" data-active="${p.active}">
+      <div class="t"><span class="code">${esc(p.code)}</span><span class="badge ${st[0]}">${st[1]}</span></div>
+      <div class="nums"><span>Web検索 <b>+${p.web}</b></span><span>分析書 <b>+${p.scan}</b></span><span>使われた <b>${p.uses}${p.max_uses != null ? "/" + p.max_uses : ""}</b>人</span></div>
+      <div class="m">${p.expires_at ? "期限 " + fmtD(p.expires_at) + "・" : ""}作成 ${fmtD(p.created_at)}${p.note ? "・" + esc(p.note) : ""}</div>
+      <div class="acts"><button data-a="copy" class="copy">コピー</button><button data-a="toggle">${p.active ? "停止する" : "再開する"}</button><button data-a="del" class="del">削除</button></div>
+    </div>`;
+  }).join("") || '<p class="empty">まだコードはありません</p>';
+}
+$("pAdd").onclick = async () => {
+  const code = $("pCode").value.trim() || genCode();
+  const web = parseInt($("pWeb").value) || 0, scan = parseInt($("pScan").value) || 0;
+  const max = $("pMax").value.trim() ? parseInt($("pMax").value) : null;
+  if (!/^[A-Z0-9-]{4,32}$/.test(code)) return ($("pErr").textContent = "コードは英大文字・数字・ハイフンで4〜32文字にしてください");
+  if (web < 0 || scan < 0 || web + scan === 0 || web > 1000 || scan > 1000) return ($("pErr").textContent = "回数は合わせて1回以上、それぞれ1000回までにしてください");
+  if (max !== null && !(max > 0)) return ($("pErr").textContent = "使える人数は1以上にしてください");
+  const exp = $("pExp").value ? new Date($("pExp").value + "T23:59:59+09:00").toISOString() : null;
+  $("pErr").textContent = "";
+  const { error } = await sb.from("promo_codes").insert({ code, web, scan, max_uses: max, expires_at: exp, note: $("pNote").value.trim() || null });
+  if (error) return ($("pErr").textContent = error.code === "23505" ? "同じコードがすでにあります" : "作れませんでした");
+  $("pCode").value = ""; $("pNote").value = ""; toast(`${code} を作りました`); loadPromo();
+};
+$("pList").onclick = async (e) => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const card = b.closest(".it"), code = card.dataset.code;
+  if (b.dataset.a === "copy") { try { await navigator.clipboard.writeText(code); toast("コピーしました"); } catch { prompt("コピーしてください", code); } return; }
+  if (b.dataset.a === "del") {
+    if (!confirm(`${code} を削除しますか？\n（すでに使った人の回数は残ります）`)) return;
+    const { error } = await sb.from("promo_codes").delete().eq("code", code); if (error) return toast("削除できませんでした");
+  } else {
+    const { error } = await sb.from("promo_codes").update({ active: card.dataset.active !== "true" }).eq("code", code); if (error) return toast("変更できませんでした");
+  }
+  loadPromo();
 };
 
 // ---- お知らせ

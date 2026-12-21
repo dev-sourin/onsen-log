@@ -133,9 +133,21 @@
 <div class="hd"><span style="width:60px"></span><h2 id="sT">設定</h2><button id="sX">閉じる</button></div>
 <label class="f">表示名（フレンドに見えます）<input class="in" id="sName" maxlength="20"></label>
 <button class="save" id="sSave" type="button" style="margin-top:10px">名前を保存</button>
-<h3 style="margin:22px 0 0;font-size:16px">今月のAI利用</h3>
-<div class="quota" id="quota"><div><b class="n">—</b><small>Web検索</small></div><div><b class="n">—</b><small>分析書の読み取り</small></div></div>
-<p class="note">すでに誰かが調べた施設は、回数を使わずに表示されます。</p>
+<h3 style="margin:22px 0 0;font-size:16px">AIの回数 <span class="plan-n" id="planName"></span></h3>
+<div class="quota" id="quota"><div><b class="n">—</b><small>Web検索の残り</small></div><div><b class="n">—</b><small>分析書の読み取りの残り</small></div></div>
+<p class="note">すでに誰かが調べた施設や、何も見つからなかった回は数えません。月の回数を使い切ると、追加した回数から使います。</p>
+<h3 style="margin:22px 0 0;font-size:16px">AIの回数を増やす</h3>
+<div id="bill" hidden>
+  <div class="buy">
+    <button class="buyb" id="bPack" type="button"><b>回数パック</b><span id="bPackD"></span><em id="bPackP"></em><small>1回払い・期限なし</small></button>
+    <button class="buyb" id="bPlus" type="button"><b>plusプラン</b><span id="bPlusD"></span><em id="bPlusP"></em><small>毎月・いつでも解約できます</small></button>
+  </div>
+  <button class="save sub2" id="bManage" type="button" hidden>支払いの管理・解約</button>
+  <p class="note" id="billNote"></p>
+</div>
+<form class="promo" id="promoF"><input class="in" id="promoIn" placeholder="プロモーションコード" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32"><button class="pbtn" id="promoBtn" type="submit">使う</button></form>
+<p class="note" id="promoMsg" role="status"></p>
+<p class="note"><a href="tokushoho.html">特定商取引法に基づく表記</a></p>
 <a class="save" id="sAdmin" href="admin.html" hidden style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:var(--band);color:#eef7f6">管理者ページ</a>
 <button class="save" id="sOut" type="button" style="background:var(--card);color:var(--ink)">ログアウト</button>
 <p class="note" id="sEmail"></p>

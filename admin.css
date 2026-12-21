@@ -3,8 +3,8 @@
 .ah-top{display:flex;align-items:center;justify-content:space-between;max-width:760px;margin:0 auto}
 .ah h1{margin:0;font-size:22px;font-weight:900}
 .ah-back{color:#eef7f6;font-size:14px;font-weight:700;text-decoration:none;padding:8px 12px;border-radius:99px;background:var(--band2)}
-.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--band2);border-radius:12px;padding:4px;margin:12px auto 0;max-width:760px}
-.seg button{min-height:38px;border-radius:9px;color:#cfe3e1;font-weight:700;font-size:14px}
+.seg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--band2);border-radius:12px;padding:4px;margin:12px auto 0;max-width:760px}
+.seg button{min-height:38px;border-radius:9px;color:#cfe3e1;font-weight:700;font-size:13px;padding:0}
 .seg button[aria-pressed=true]{background:#eef7f6;color:var(--band)}
 .am{max-width:760px;margin:0 auto;padding:14px 14px calc(40px + env(safe-area-inset-bottom))}
 .am h2{margin:0 0 6px;font-size:18px}
@@ -50,3 +50,7 @@
 .ana-d summary{font-weight:700;font-size:14px;color:var(--mut);cursor:pointer}
 .err{color:#d33;font-size:13px;margin:8px 0 0;min-height:1em}
 .shp{font-size:12px;color:var(--mut)}
+.rc{grid-template-columns:minmax(0,1fr) auto;margin-top:4px}.rc .in{margin:0}
+.pbtn{background:var(--band);color:#eef7f6;font-weight:800;border-radius:12px;padding:0 14px;min-height:44px}
+.code{font:800 17px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.02em;white-space:nowrap}
+.acts button.copy{color:var(--band)}

@@ -19,6 +19,7 @@
     <button data-v="vSum" aria-pressed="true">概要</button>
     <button data-v="vUsr" aria-pressed="false">ユーザー</button>
     <button data-v="vFac" aria-pressed="false">施設</button>
+    <button data-v="vPro" aria-pressed="false">コード</button>
     <button data-v="vAnn" aria-pressed="false">お知らせ</button>
   </nav>
 </header>
@@ -66,6 +67,28 @@
     <button class="save sub" id="fNew" type="button">＋ 施設を追加</button>
     <p class="note" id="fCount"></p>
     <div id="fList"></div>
+  </section>
+
+  <!-- プロモーションコード -->
+  <section id="vPro" class="v" hidden>
+    <div class="pan">
+      <label class="f">コード（英大文字・数字・ハイフン、4〜32文字）
+        <div class="row2 rc"><input class="in" id="pCode" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32"><button class="pbtn" id="pGen" type="button">自動で作る</button></div></label>
+      <div class="row2">
+        <label class="f">Web検索 +回<input class="in" id="pWeb" inputmode="numeric" value="5"></label>
+        <label class="f">分析書 +回<input class="in" id="pScan" inputmode="numeric" value="10"></label>
+      </div>
+      <div class="row2">
+        <label class="f">使える人数<input class="in" id="pMax" inputmode="numeric" placeholder="空なら無制限"></label>
+        <label class="f">期限<input class="in" id="pExp" type="date"></label>
+      </div>
+      <p class="note">期限を空にすると無期限になります。</p>
+      <label class="f">メモ（自分用）<input class="in" id="pNote" maxlength="100" placeholder="例：サークルの友だち向け"></label>
+      <p class="err" id="pErr"></p>
+      <button class="save" id="pAdd" type="button">コードを作る</button>
+      <p class="note">1人1回まで使えます。総当たりで当てられないよう、間違いが1時間に10回続いた人はしばらく使えなくなります。</p>
+    </div>
+    <div id="pList"></div>
   </section>
 
   <!-- お知らせ -->

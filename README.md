@@ -85,3 +85,39 @@ https://dev-sourin.github.io/onsen-log/admin.html
 3. アプリでログインしたまま管理者ページを開きます。設定画面にも「管理者ページ」のボタンが出ます。
 
 管理者かどうかはデータベースが判定するので、ページのURLを知っている人が開いても、管理者でなければ何も読めません。
+
+## 課金（Stripe）とプロモーションコード
+
+### しくみ
+- **月の回数**：無料は Web検索10回・分析書30回、plusプランは Web検索50回・分析書150回です。毎月1日に戻ります。
+- **追加回数**：回数パックやプロモーションコードで増える回数です。月の回数を使い切ったあとに使われ、期限はありません。
+- **数えない回**：何も見つからなかった回・読み取れなかった回は数えません。ただしAI代が増えすぎないよう、1人月20回までです。エラーで止まった回も数えません。
+- 回数を変えたいときは、Supabase の Secrets に `FREE_WEB` `FREE_SCAN` `PLUS_WEB` `PLUS_SCAN` `PACK_WEB` `PACK_SCAN` `FAIL_FREE` を入れると、その値になります。
+
+### 準備（最初はテストモードで）
+1. SQL Editor で `supabase/migrations/005_billing.sql` を実行します。
+2. https://dashboard.stripe.com/register でStripeのアカウントを作ります。最初は「テストモード」のまま進めます。
+3. Stripe で商品を2つ作ります（商品カタログ → 商品を追加）。
+   - 「回数パック」：1回限り、180円
+   - 「plusプラン」：継続、毎月、480円
+   それぞれの価格ID（`price_` で始まる）を控えます。
+4. Stripe の「開発者 → APIキー」で**シークレットキー**（`sk_test_`）を表示します。チャットやGitHubには貼らないでください。
+5. Supabase の「Edge Functions → Secrets」に次を追加します。
+   - `STRIPE_SECRET_KEY`：4のシークレットキー
+   - `STRIPE_PRICE_PACK`：回数パックの価格ID
+   - `STRIPE_PRICE_PLUS`：plusプランの価格ID
+6. Supabase で Edge Function を2つ作り、それぞれ GitHub のファイルの中身を貼って Deploy します。どちらも「Verify JWT」はオフにします。
+   - `billing`：`supabase/functions/billing/index.ts`
+   - `stripe-webhook`：`supabase/functions/stripe-webhook/index.ts`
+   - `ai` も新しい中身で Deploy し直します。
+7. Stripe の「開発者 → Webhook → エンドポイントを追加」で次のように設定します。
+   - URL：`https://xpepdxbybcfvjxevsjzv.supabase.co/functions/v1/stripe-webhook`
+   - イベント：`checkout.session.completed`、`checkout.session.async_payment_succeeded`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`
+   作ったら「署名シークレット」（`whsec_`）を表示し、Supabase の Secrets に `STRIPE_WEBHOOK_SECRET` として入れます。
+8. Stripe の「設定 → Billing → カスタマーポータル」を開いて保存します。これで「支払いの管理・解約」が使えるようになります。
+9. アプリの設定画面に購入ボタンが出ます。テスト用のカード番号 `4242 4242 4242 4242`（期限は未来の日付、セキュリティコードは何でも可）で試します。
+
+### 本番にするとき
+- `config.js` の `SELLER` に、特定商取引法の表記に出す名前とメールアドレスを入れます（`tokushoho.html` に表示されます）。
+- Stripe でアカウントの本人確認を済ませ、本番モードで同じ商品・Webhook を作り直します。Secrets を本番の値（`sk_live_`・本番の価格ID・本番の `whsec_`）に入れ替えます。
+- 値段は Stripe で新しい価格を作り、Secrets の価格IDを入れ替えると変わります。アプリの表示も自動で変わります。

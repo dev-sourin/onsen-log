@@ -5,11 +5,14 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { jsonrepair } from "npm:jsonrepair@3.13.1";
 
 const MODEL = Deno.env.get("AI_MODEL") || "claude-haiku-5-5";
-// 1か月あたりの回数（キャッシュから返した分は数えない）
+// 1か月あたりの回数（キャッシュから返した分・何も取れなかった分は数えない）
+const envN = (k: string, d: number) => { const v = parseInt(Deno.env.get(k) || ""); return Number.isFinite(v) && v >= 0 ? v : d; };
 const LIMITS: Record<string, { web: number; scan: number }> = {
-  free: { web: 10, scan: 30 },
-  plus: { web: 100, scan: 300 },
+  free: { web: envN("FREE_WEB", 10), scan: envN("FREE_SCAN", 30) },
+  plus: { web: envN("PLUS_WEB", 50), scan: envN("PLUS_SCAN", 150) },
 };
+// 何も取れなかった回を「数えない」のは月この回数まで（同じ写真を何度も送るなどでAI代がかさむのを防ぐ）
+const FAIL_FREE = envN("FAIL_FREE", 20);
 const SP = ["単純温泉", "塩化物泉", "炭酸水素塩泉", "硫酸塩泉", "二酸化炭素泉", "含鉄泉", "酸性泉", "含よう素泉", "硫黄泉", "放射能泉"];
 // 温泉分析書から取りたい詳しい値（同じ1回の呼び出しで一緒に返してもらう）
 const ANA = `"analysis":{"location":"湧出地","date":"分析年月日","airTemp":"気温（数字のみ）","flow":"湧出量（L/分の数字のみ。自噴・動力などは flowNote へ）","flowNote":"自噴/動力揚湯など","color":"色","clarity":"清濁（透明・微濁など）","taste":"味","smell":"臭い","tsm":"溶存物質総量（mg/kgの数字のみ。ガス性のものを除く）","osmotic":"浸透圧（低張性/等張性/高張性）","liquid":"液性（酸性/弱酸性/中性/弱アルカリ性/アルカリ性）","tclass":"温度区分（冷鉱泉/低温泉/温泉/高温泉）","radon":"ラドン（数字と単位）","cations":[{"n":"ナトリウムイオン","mg":"数字"}],"anions":[{"n":"塩化物イオン","mg":"数字"}],"free":[{"n":"メタケイ酸","mg":"数字"}]}`;
@@ -127,14 +130,28 @@ Deno.serve(async (req) => {
     const mode = String(input.mode || "");
     const onsen = str(input.onsen), facility = str(input.facility);
 
-    // 今月の利用回数
-    const { data: prof } = await db.from("profiles").select("plan").eq("id", user.id).maybeSingle();
-    const lim = LIMITS[prof?.plan || "free"] || LIMITS.free;
+    // 今月の利用回数と、追加回数（プロモーションコード・回数パック）の残り
+    const { data: prof } = await db.from("profiles").select("plan,plan_until").eq("id", user.id).maybeSingle();
+    // 支払いの通知が届かなかったときのために、期間の終わりから3日過ぎたplusは無料として扱う
+    const plus = prof?.plan === "plus" && (!prof.plan_until || new Date(prof.plan_until).getTime() > Date.now() - 3 * 864e5);
+    const plan = plus ? "plus" : "free", lim = LIMITS[plan];
     const since = new Date(); since.setUTCDate(1); since.setUTCHours(0, 0, 0, 0);
-    const { data: used } = await db.from("ai_usage").select("kind").eq("user_id", user.id).eq("cached", false).gte("created_at", since.toISOString());
-    const count = { web: 0, scan: 0 } as Record<string, number>;
-    (used || []).forEach((u: any) => (count[u.kind] = (count[u.kind] || 0) + 1));
-    const quota = { plan: prof?.plan || "free", web: { used: count.web, limit: lim.web }, scan: { used: count.scan, limit: lim.scan } };
+    const { data: used } = await db.from("ai_usage").select("kind,bonus,failed").eq("user_id", user.id).eq("cached", false).gte("created_at", since.toISOString());
+    const count: Record<string, number> = { web: 0, scan: 0 }, fails = { n: 0 };
+    (used || []).forEach((u: any) => { if (u.failed) fails.n++; else if (!u.bonus) count[u.kind] = (count[u.kind] || 0) + 1; });
+    const { data: bal } = await db.rpc("credit_balance", { uid: user.id });
+    const bonus: Record<string, number> = { web: Math.max(0, bal?.[0]?.web || 0), scan: Math.max(0, bal?.[0]?.scan || 0) };
+    const q = () => ({ plan, web: { used: count.web, limit: lim.web, bonus: bonus.web }, scan: { used: count.scan, limit: lim.scan, bonus: bonus.scan } });
+    const quota = q();
+    const canUse = (k: string) => count[k] < lim[k as "web"] || bonus[k] > 0;
+    // 1回分を記録する。何も取れなかった回は（月FAIL_FREE回まで）数えない。月の回数を使い切っていたら追加回数から引く
+    const record = async (k: string, ok: boolean) => {
+      if (!ok && fails.n < FAIL_FREE) { fails.n++; await db.from("ai_usage").insert({ user_id: user.id, kind: k, failed: true }); return false; }
+      const fromBonus = count[k] >= lim[k as "web"];
+      await db.from("ai_usage").insert({ user_id: user.id, kind: k, bonus: fromBonus });
+      if (fromBonus) bonus[k]--; else count[k]++;
+      return true;
+    };
     if (mode === "quota") return json({ quota });
 
     if (mode === "web") {
@@ -145,34 +162,35 @@ Deno.serve(async (req) => {
         await db.from("ai_usage").insert({ user_id: user.id, kind: "web", cached: true });
         return json({ result: hit, cached: true, quota });
       }
-      if (count.web >= lim.web) return json({ error: "limit", quota }, 429);
+      if (!canUse("web")) return json({ error: "limit", quota }, 429);
       const prompt = facility
         ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
         : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
       const r = clean(await claude(prompt, true));
-      await db.from("ai_usage").insert({ user_id: user.id, kind: "web" });
-      count.web++;
+      const found = facility ? !!(r.springs.length || r.spring_name || r.ph || r.temp) : !!(r.springs.length || r.temp || r.ph || r.pref || r.lat);
+      const counted = await record("web", found);
       const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, analysis: r.analysis, sources: r.sources, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
       if (r.springs.length || r.spring_name || r.ph || r.temp) await db.from("facilities").upsert(row, { onConflict: "key", ignoreDuplicates: true });
-      return json({ result: { ...row, note: r.note }, cached: false, quota: { ...quota, web: { used: count.web, limit: lim.web } } });
+      return json({ result: { ...row, note: r.note }, cached: false, empty: !found, counted, quota: q() });
     }
 
     if (mode === "scan") {
       const img = String(input.image || "");
       if (!img || img.length > 4_000_000) return json({ error: "画像が大きすぎるか、ありません" }, 400);
-      if (count.scan >= lim.scan) return json({ error: "limit", quota }, 429);
+      if (!canUse("scan")) return json({ error: "limit", quota }, 429);
       const r = clean(await claude([
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
         { type: "text", text: `この写真は日本の温泉の「温泉分析書（成分表）」です。書かれている値だけを読み取り、JSONだけを返してください。形式: {"facility":"施設名や申請者名（書かれていれば）","springName":"泉質名をそのまま","springs":[],"source":"源泉名","temp":"源泉温度（湧出地の泉温。数字のみ）","ph":"pH値（数字のみ）","address":"湧出地（書かれていれば）",${ANA}}。${CLS}${ANA_NOTE}読めない項目は空文字にし、推測しないこと。分析書でなければ全項目を空にすること。` },
       ], false));
-      await db.from("ai_usage").insert({ user_id: user.id, kind: "scan" });
-      count.scan++;
+      const hasAna = Object.values(r.analysis || {}).some((v: any) => (Array.isArray(v) ? v.length : !!v));
+      const found = !!(r.spring_name || r.ph || r.temp || r.springs.length || hasAna);
+      const counted = await record("scan", found);
       // 施設名がわかっていれば、分析書の値をみんなのデータとして保存（Web検索の結果より優先）
       if ((onsen || facility) && (r.spring_name || r.ph || Object.keys(r.analysis).length)) {
         const key = norm(onsen) + "|" + norm(facility);
         await db.from("facilities").upsert({ key, onsen, facility, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, analysis: r.analysis, origin: "scan", created_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "key" });
       }
-      return json({ result: r, quota: { ...quota, scan: { used: count.scan, limit: lim.scan } } });
+      return json({ result: r, empty: !found, counted, quota: q() });
     }
     return json({ error: "mode" }, 400);
   } catch (e) {

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>特定商取引法に基づく表記 — 湯めぐりログ</title>
+<meta name="theme-color" content="#0d3b3e">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<style>
+.lg-w{max-width:680px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+.lg-w h1{font-size:20px;margin:6px 0 16px}
+.lg-w dl{margin:0;background:var(--card);border-radius:16px;padding:4px 16px}
+.lg-w dt{font-weight:800;font-size:13px;color:var(--mut);margin-top:14px}
+.lg-w dd{margin:2px 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.lg-w dd:last-child{border-bottom:0}
+.lg-w a{color:inherit}
+</style>
+</head>
+<body>
+<div class="lg-w">
+<p><a href="./">← 湯めぐりログへ戻る</a></p>
+<h1>特定商取引法に基づく表記</h1>
+<dl>
+<dt>販売事業者</dt><dd id="sName">（準備中）</dd>
+<dt>運営責任者</dt><dd id="sName2">（準備中）</dd>
+<dt>所在地・電話番号</dt><dd>請求があった場合は、遅滞なく開示します。下記のメールアドレスにご連絡ください。</dd>
+<dt>メールアドレス</dt><dd id="sMail">（準備中）</dd>
+<dt>販売価格</dt><dd>購入画面に表示する金額（税込）です。</dd>
+<dt>商品代金以外の必要料金</dt><dd>ありません。インターネットの接続料金・通信料金はお客様のご負担です。</dd>
+<dt>支払方法</dt><dd>クレジットカード（決済は Stripe を通して行います）</dd>
+<dt>支払時期</dt><dd>回数パック：購入時にお支払いいただきます。<br>plusプラン：申し込み時に初月分、以降は毎月同じ日に自動でお支払いいただきます。</dd>
+<dt>提供時期</dt><dd>お支払いが完了した時点から、すぐにご利用いただけます。</dd>
+<dt>返品・キャンセル</dt><dd>デジタルの内容のため、購入後の返品・返金はお受けしていません。ただし、こちらの不具合で回数が使えなかった場合は、メールでご連絡いただければ回数の付け直しか返金で対応します。</dd>
+<dt>解約</dt><dd>plusプランは、アプリの「設定」→「支払いの管理・解約」からいつでも解約できます。解約後も、支払い済みの期間の終わりまではplusプランのままご利用いただけます。</dd>
+<dt>動作環境</dt><dd>iPhone の Safari、または最新のブラウザ</dd>
+</dl>
+</div>
+<script type="module">
+import { SELLER } from "./config.js";
+const s = SELLER || {};
+if (s.name) { document.getElementById("sName").textContent = s.name; document.getElementById("sName2").textContent = s.name; }
+if (s.email) { const a = document.createElement("a"); a.href = "mailto:" + s.email; a.textContent = s.email; document.getElementById("sMail").replaceChildren(a); }
+</script>
+</body>
+</html>

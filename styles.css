@@ -206,3 +206,16 @@ input[type=date].in::-webkit-date-and-time-value{text-align:left}
 .ann p{margin:0;flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
 .ann button{min-width:32px;min-height:32px;border-radius:99px;font-size:18px;color:var(--mut)}
 #sAdmin[hidden]{display:none!important}
+.quota small+small{margin-top:2px}
+.plan-n{font-size:12px;font-weight:700;color:var(--mut);margin-left:6px}
+.buy{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.buyb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--card);border-radius:16px;padding:12px;border:1px solid var(--line)}
+.buyb b{font-size:15px}.buyb span{font-size:12px;color:var(--mut);line-height:1.4}.buyb em{font:800 22px/1.2 Inter,system-ui,sans-serif;font-style:normal;margin-top:4px}.buyb small{font-size:11px;color:var(--mut)}
+.buyb[aria-busy=true],.save[aria-busy=true]{opacity:.5;pointer-events:none}
+.buyb[hidden]{display:none}
+.save.sub2{background:var(--card);color:var(--ink);font-size:15px;min-height:46px;margin-top:10px}
+.save.sub2[hidden]{display:none}
+.promo{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:14px}
+.promo .in{margin:0;text-transform:uppercase}
+.pbtn{background:var(--band);color:#eef7f6;font-weight:800;border-radius:12px;padding:0 18px;min-height:44px}
+.pbtn:disabled{opacity:.5}

@@ -220,9 +220,11 @@ function suggestFac(){
   },f?250:0);
 }
 function srcLinks(arr){return(Array.isArray(arr)?arr:[]).filter(x=>/^https:\/\//.test(x?.url||"")).slice(0,3).map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||x.url)}</a>`).join(" / ")}
-function quotaText(q){return q?`今月の残り：Web検索 ${Math.max(0,q.web.limit-q.web.used)}回 ／ 分析書 ${Math.max(0,q.scan.limit-q.scan.used)}回`:""}
-async function callAI(body){
-  const {data,error}=await sb.functions.invoke("ai",{body});
+const left=x=>Math.max(0,x.limit-x.used)+Math.max(0,x.bonus||0);
+function quotaText(q){return q?`残り：Web検索 ${left(q.web)}回 ／ 分析書 ${left(q.scan)}回`:""}
+const callAI=body=>callFn("ai",body);
+async function callFn(name,body){
+  const {data,error}=await sb.functions.invoke(name,{body});
   if(error){
     const st=error.context?.status;let j=null,t="";
     try{t=await error.context.text();j=JSON.parse(t)}catch(e){}
@@ -232,7 +234,7 @@ async function callAI(body){
   return data;
 }
 function aiErr(e){
-  if(e?.error==="limit")return `今月の無料回数を使い切りました。${quotaText(e.quota)}。来月1日に戻ります。`;
+  if(e?.error==="limit")return `今月の回数を使い切りました。来月1日に戻ります。設定の「AIの回数を増やす」から追加もできます。`;
   if(e?.status===401||/jwt/i.test(e?.error||""))return `AIの関数にログイン情報が通りませんでした（${e.error}）。SupabaseでAI関数の「Verify JWT」をオフにしてください。`;
   if(e?.status===404||/not found/i.test(e?.error||""))return "AIの関数が見つかりません。Supabaseで関数名が ai になっているか確認してください。";
   return e?.error?`調べられませんでした（${e.error}）`:"調べられませんでした。手入力してください。";
@@ -244,7 +246,7 @@ async function lookup(){
   try{
     const r=await callAI({mode:"web",onsen:q,facility:fac});
     const x=r.result,src=srcLinks(x.sources);
-    fill(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
+    fill(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):r.empty?`泉質やpHの値は見つかりませんでした${r.counted?"":"（回数は使っていません）"}。分析書を撮ると読み取れます。`:"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
     $("quotaNote").textContent=quotaText(r.quota);
   }catch(e){$("lookNote").textContent=aiErr(e)}
   btn.removeAttribute("aria-busy");
@@ -260,7 +262,7 @@ async function scan(file){
     const image=await shrink(file);
     const r=await callAI({mode:"scan",image,onsen:$("fName").value.trim(),facility:$("fFac").value.trim()});
     const x=r.result;
-    if(!x.spring_name&&!x.temp&&!x.ph)$("lookNote").textContent="分析書の値を読み取れませんでした。泉質・pHの欄が写るように撮り直してください。";
+    if(r.empty||(!x.spring_name&&!x.temp&&!x.ph&&!(x.springs||[]).length))$("lookNote").textContent=`分析書の値を読み取れませんでした${r.counted===false?"（回数は使っていません）":""}。泉質・pHの欄が写るように撮り直してください。`;
     else fill({...facO(x),n:"",f:""},"分析書から読み取りました。数字が合っているか確認してください。",true,"lookNote");
     $("quotaNote").textContent=quotaText(r.quota);
   }catch(e){$("lookNote").textContent=aiErr(e)}
@@ -335,10 +337,43 @@ async function openSet(){
   $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.endsWith("@users.onsen-log.app")?me.email.split("@")[0]:me.email}`:"";
   $("sAdmin").hidden=!profile?.is_admin;
   $("shSet").classList.add("open");
-  try{const r=await callAI({mode:"quota"}),q=r.quota;
-    $("quota").innerHTML=`<div><b class="n">${q.web.used}/${q.web.limit}</b><small>Web検索</small></div><div><b class="n">${q.scan.used}/${q.scan.limit}</b><small>分析書の読み取り</small></div>`;
+  $("promoMsg").textContent="";loadQuota();loadBill();
+}
+async function loadQuota(){
+  try{const q=(await callAI({mode:"quota"})).quota;
+    const cell=(x,l)=>`<div><b class="n">${left(x)}</b><small>${l}の残り</small><small>今月 ${x.used}/${x.limit}${x.bonus>0?`・追加 ${x.bonus}`:""}</small></div>`;
+    $("quota").innerHTML=cell(q.web,"Web検索")+cell(q.scan,"分析書の読み取り");
+    $("planName").textContent=q.plan==="plus"?"plusプラン":"無料プラン";
   }catch(e){}
 }
+const yen=n=>"¥"+Number(n||0).toLocaleString("ja-JP");
+let billInfo=null;
+async function loadBill(){
+  try{billInfo=await callFn("billing",{mode:"info"})}catch(e){billInfo=null}
+  const b=billInfo;$("bill").hidden=!b?.enabled;if(!b?.enabled)return;
+  $("bPackD").textContent=`Web検索${b.pack.web}回＋分析書${b.pack.scan}回`;$("bPackP").textContent=yen(b.pack.amount);
+  $("bPlusD").textContent=`毎月 Web検索${b.plus.web}回＋分析書${b.plus.scan}回`;$("bPlusP").textContent=`${yen(b.plus.amount)}/月`;
+  const plus=b.plan==="plus";$("bPlus").hidden=plus;$("bManage").hidden=!b.can_manage;
+  $("billNote").textContent=(plus?`plusプランを使っています${b.plan_until?`（次の更新：${new Date(b.plan_until).toLocaleDateString("ja-JP")}）`:""}。`:"")+(b.plan_status==="past_due"?"支払いができていません。「支払いの管理」からカードを確認してください。":"")+(b.test?"【テスト中】本物のカードでは支払えません。":"");
+}
+async function goBill(body,btn){
+  btn.setAttribute("aria-busy","true");
+  try{const r=await callFn("billing",body);if(r?.url)location.href=r.url}
+  catch(e){toast(e?.error==="already"?"すでにplusプランです":"支払いの画面を開けませんでした");btn.removeAttribute("aria-busy")}
+}
+$("bPack").onclick=e=>goBill({mode:"checkout",item:"pack"},e.currentTarget);
+$("bPlus").onclick=e=>goBill({mode:"checkout",item:"plus"},e.currentTarget);
+$("bManage").onclick=e=>goBill({mode:"portal"},e.currentTarget);
+const PROMO_ERR={invalid:"コードが正しくないか、期限が切れています。",used:"このコードはもう使いました。",full:"このコードは利用できる人数に達しました。",too_many:"間違いが続いたので、1時間ほどしてからもう一度試してください。",login:"ログインしてください。"};
+$("promoF").onsubmit=async e=>{
+  e.preventDefault();const code=$("promoIn").value.trim();if(!code)return;
+  $("promoBtn").disabled=true;
+  const {data,error}=await sb.rpc("redeem_promo",{p_code:code});
+  $("promoBtn").disabled=false;
+  if(error||!data)return($("promoMsg").textContent="使えませんでした。時間をおいてもう一度試してください。");
+  if(data.error)return($("promoMsg").textContent=PROMO_ERR[data.error]||"使えませんでした。");
+  $("promoIn").value="";$("promoMsg").textContent=`追加しました：${[data.web?`Web検索 +${data.web}回`:"",data.scan?`分析書 +${data.scan}回`:""].filter(Boolean).join("、")}`;loadQuota();
+};
 // ---- map
 let mapReady=null,G=null,proj,gRoot,gP,gD,zoom,curK=1,selName=null,cent={};
 const pkey=n=>n==="北海道"?n:n.replace(/[都府県]$/,"");
@@ -477,7 +512,14 @@ async function loadAnn(){
   $("annT").textContent=n.body;$("ann").classList.toggle("warn",n.level==="warn");$("ann").hidden=false;
   $("annX").onclick=()=>{localStorage.setItem("ann-x",String(n.id));$("ann").hidden=true};
 }
+function paidReturn(){
+  const p=new URLSearchParams(location.search).get("paid");if(!p)return;
+  history.replaceState(null,"",location.pathname);
+  if(p==="pack")toast("購入ありがとうございます。回数は数秒で増えます");
+  else if(p==="plus")toast("plusプランへようこそ。数秒で反映されます");
+}
 async function boot(){
+  paidReturn();
   if(!SUPABASE_URL||!SUPABASE_ANON_KEY){$("setup").hidden=false;return}
   sb=createClient(SUPABASE_URL.trim(),SUPABASE_ANON_KEY.trim(),{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((ev,s)=>{if(s?.user)enter(s.user)});
