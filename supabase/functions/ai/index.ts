@@ -57,16 +57,27 @@ async function claude(content: unknown, search: boolean) {
   return pickJson(text);
 }
 
+// 新しいAPIキー（sb_secret_…）だけのプロジェクトでも、昔の service_role キーのプロジェクトでも動くようにする
+function serverKey() {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+    return keys.default || Object.values(keys)[0] as string;
+  } catch { /* 下で落ちる */ }
+  throw new Error("サーバー用のキーが見つかりません");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
-    const auth = req.headers.get("Authorization") || "";
-    const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
-    const { data: { user } } = await asUser.auth.getUser();
+    const db = createClient(url, serverKey(), { auth: { persistSession: false } });
+    // ログイン中の人かどうかは、ここで自分で確かめる（Supabaseの「Verify JWT」はオフで使う）
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: { user } } = token ? await db.auth.getUser(token) : { data: { user: null } };
     if (!user) return json({ error: "ログインしてください" }, 401);
-    const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
     const input = await req.json().catch(() => ({}));
     const mode = String(input.mode || "");

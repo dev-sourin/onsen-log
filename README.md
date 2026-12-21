@@ -33,6 +33,7 @@ supabase/functions/ai/index.ts     AI用の関数（Edge Function）
 2. Supabase の **Edge Functions → Secrets** で、名前 `ANTHROPIC_API_KEY`、値に作ったキーを入れて保存
    （キーはここにだけ入れます。チャットやGitHubには貼らないでください）
 3. **Edge Functions → Deploy a new function → Via Editor**。名前を `ai` にして、`supabase/functions/ai/index.ts` の全文を貼り付けて **Deploy**
+4. 関数 `ai` の詳細画面で **Verify JWT（with legacy secret）をオフ** にする（ログインの確認は関数の中で行っています）
 
 ### 4. ログインの設定
 ログイン画面は「Googleでログイン」がメインで、予備として「ユーザー名＋パスワード」も使えます。どちらもメールは送りません。
