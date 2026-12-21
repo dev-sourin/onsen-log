@@ -153,7 +153,7 @@ function openForm(x){
   $("fSpName").value=x?.spName||"";$("fSrc").value=x?.src||"";$("fAddr").value=x?.addr||"";
   geo=x?.lat!=null?{lat:x.lat,lng:x.lng}:null;showGeo();$("moreD").open=!!(x?.spName||x?.src||x?.addr);
   for(const k of AK)$("a_"+k).value="";ions={};setAna(x?.ana,true);$("anaD").open=!!(x&&Object.keys(x.ana||{}).length);
-  selSp=new Set(x?.sp||[]);rate=+x?.rate||0;drawSp();drawRate();$("sug").innerHTML="";$("srcNote").textContent="";$("lookNote").textContent="";$("quotaNote").textContent="";
+  selSp=new Set(x?.sp||[]);rate=+x?.rate||0;drawSp();drawRate();$("sug").innerHTML="";$("srcNote").textContent="";$("sugF").innerHTML="";$("lookNote").textContent="";$("quotaNote").textContent="";
   $("shForm").classList.add("open");if(!x)setTimeout(()=>$("fName").focus(),50);
 }
 function showGeo(){$("geoNote").textContent=geo?`地図の位置：${(+geo.lat).toFixed(3)}, ${(+geo.lng).toFixed(3)}`:"位置がわからない記録は、地図では県の中心に表示されます。"}
@@ -165,27 +165,49 @@ function fill(o,src,force,note="srcNote"){
   if(o.sn||o.src||o.ad)$("moreD").open=true;
   if(o.an)setAna(o.an,force);
   if(isFinite(o.la)&&isFinite(o.lo)&&o.la>20&&o.la<46&&o.lo>122&&o.lo<154&&(force||!geo)){geo={lat:+o.la,lng:+o.lo};showGeo()}
-  $("sug").innerHTML="";$(note).innerHTML=src;
+  $("sug").innerHTML="";$("sugF").innerHTML="";$(note).innerHTML=src;
 }
 const facO=r=>({n:r.onsen,f:r.facility,p:r.pref,c:r.code,s:r.springs,t:r.temp,ph:r.ph,sn:r.spring_name,src:r.source,ad:r.address,la:r.lat,lo:r.lng,an:r.analysis});
-let sugT=0,sugQ="";
+let sugT=0,sugQ="",sharedF=[];
+const sugRow=(r,i,k)=>`<button type="button" data-${k}="${i}"><span>${esc(r.facility||r.onsen)} <small>${esc(r.facility?r.onsen:r.pref)}</small></span><small>${esc((r.springs||[]).slice(0,2).join("・"))}<span class="tag">${r.origin==="scan"?"分析書":"みんな"}</span></small></button>`;
+const cleanQ=t=>t.replace(/[,()%*\\.:"']/g,"").trim();
+// 温泉名の欄：内蔵の温泉地＋みんなの温泉データ
 function suggest(){
-  clearTimeout(sugT);
-  const q=$("fName").value.trim(),f=$("fFac").value.trim();
-  if(!q&&!f){$("sug").innerHTML="";return}
-  const h=q?D.filter(o=>o.n.includes(q)||o.k.includes(q)||o.c.toLowerCase()===q.toLowerCase()).slice(0,4):[];
+  clearTimeout(sugT);$("sugF").innerHTML="";
+  const q=$("fName").value.trim();
+  if(!q){$("sug").innerHTML="";return}
+  const h=D.filter(o=>o.n.includes(q)||o.k.includes(q)||o.c.toLowerCase()===q.toLowerCase()).slice(0,4);
   const draw=()=>{
-    let out=shared.map((r,i)=>`<button type="button" data-f="${i}"><span>${esc(r.facility||r.onsen)} <small>${esc(r.facility?r.onsen:r.pref)}</small></span><small>${esc((r.springs||[]).slice(0,2).join("・"))}<span class="tag">${r.origin==="scan"?"分析書":"みんな"}</span></small></button>`).join("");
+    let out=shared.map((r,i)=>sugRow(r,i,"f")).join("");
     out+=h.map(o=>`<button type="button" data-d="${D.indexOf(o)}"><span>${esc(o.n)} <small>${esc(o.p)}</small></span><small>${esc(o.s.slice(0,2).join("・"))}${o.s.length>2?"…":""}</small></button>`).join("");
     $("sug").innerHTML=out?`<div class="sug">${out}</div>`:"";
   };
   shared=[];draw();
-  const key=q+"|"+f;sugQ=key;
+  const key="n|"+q;sugQ=key;
   sugT=setTimeout(async()=>{
-    const t=(f||q).replace(/[,()%*\\]/g,"");if(!t)return;
-    const {data}=await sb.from("facilities").select("*").or(`onsen.ilike.%${t}%,facility.ilike.%${t}%`).limit(5);
+    const t=cleanQ(q);if(!t)return;
+    const {data}=await sb.from("facilities").select("*").ilike("onsen",`%${t}%`).limit(5);
     if(sugQ!==key)return;shared=data||[];draw();
   },300);
+}
+// 施設の欄：打っている途中に、みんなの温泉データから施設を出す（温泉名が入っていればその温泉地の施設を優先）
+function suggestFac(){
+  clearTimeout(sugT);$("sug").innerHTML="";
+  const f=cleanQ($("fFac").value),q=cleanQ($("fName").value).replace(/温泉郷?$/,"");
+  if(!f&&!q){$("sugF").innerHTML="";return}
+  const key="f|"+q+"|"+f;sugQ=key;
+  sugT=setTimeout(async()=>{
+    let req=sb.from("facilities").select("*").neq("facility","").limit(8);
+    if(f)req=req.ilike("facility",`%${f}%`);
+    if(q&&!f)req=req.ilike("onsen",`%${q}%`);
+    const {data}=await req;
+    if(sugQ!==key)return;
+    let rows=data||[];
+    if(q&&f)rows.sort((a,b)=>(b.onsen||"").includes(q)-(a.onsen||"").includes(q));
+    sharedF=rows.slice(0,6);
+    $("sugF").innerHTML=sharedF.length?`<div class="sug">${sharedF.map((r,i)=>sugRow(r,i,"g")).join("")}</div>`
+      :(f?`<p class="note">「${esc($("fFac").value.trim())}」はまだ誰も調べていません。下の「施設をAI検索で調べる」か「分析書を撮影して読む」で追加できます。</p>`:"");
+  },f?250:0);
 }
 function srcLinks(arr){return(Array.isArray(arr)?arr:[]).filter(x=>/^https:\/\//.test(x?.url||"")).slice(0,3).map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||x.url)}</a>`).join(" / ")}
 function quotaText(q){return q?`今月の残り：Web検索 ${Math.max(0,q.web.limit-q.web.used)}回 ／ 分析書 ${Math.max(0,q.scan.limit-q.scan.used)}回`:""}
@@ -373,11 +395,12 @@ $("tLog").onclick=()=>setTab("log");$("tMap").onclick=()=>setTab("map");$("tFr")
 $("tAdd").onclick=()=>openForm();$("tSet").onclick=openSet;
 $("webBtn2").onclick=lookup;$("fScan").onchange=e=>scan(e.target.files[0]);
 $("fX").onclick=()=>$("shForm").classList.remove("open");
-$("fName").addEventListener("input",suggest);$("fFac").addEventListener("input",suggest);
+$("fName").addEventListener("input",suggest);$("fFac").addEventListener("input",suggestFac);$("fFac").addEventListener("focus",()=>{if(!$("fFac").value.trim()&&$("fName").value.trim())suggestFac()});
 $("sug").onclick=e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.f!=null){const r=shared[+b.dataset.f];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です。":"ほかの人が調べた結果です。",true);return}
   const o=D[+b.dataset.d];fill({...o,la:o.la,lo:o.lo},"温泉地としての代表的な泉質です。施設が決まったら「施設をAI検索で調べる」か「分析書を撮影して読む」で正確な値に置き換えられます。")};
 $("a_ions").onclick=e=>{if(e.target.id==="ionClr"){ions={};drawIons()}};
+$("sugF").onclick=e=>{const b=e.target.closest("[data-g]");if(!b)return;const r=sharedF[+b.dataset.g];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。",true)};
 $("fSp").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;const k=b.dataset.sp;selSp.has(k)?selSp.delete(k):selSp.add(k);drawSp()};
 $("fRate").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;rate=+b.dataset.r===rate?0:+b.dataset.r;drawRate()};
 $("form").addEventListener("submit",save);

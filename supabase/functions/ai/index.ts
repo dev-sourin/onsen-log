@@ -2,6 +2,7 @@
 // APIキー（ANTHROPIC_API_KEY）はここだけで使い、ブラウザには渡しません。
 // 一度調べた施設は facilities に保存し、次からは誰が調べてもAIを使わずに返します。
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { jsonrepair } from "npm:jsonrepair@3.13.1";
 
 const MODEL = Deno.env.get("AI_MODEL") || "claude-haiku-5-5";
 // 1か月あたりの回数（キャッシュから返した分は数えない）
@@ -30,7 +31,8 @@ function pickJson(text: string) {
   text = text.replace(/```(?:json)?/g, "");
   const a = text.indexOf("{"), b = text.lastIndexOf("}");
   if (a < 0 || b < a) throw new Error("no json");
-  return JSON.parse(text.slice(a, b + 1));
+  const raw = text.slice(a, b + 1);
+  try { return JSON.parse(raw); } catch { return JSON.parse(jsonrepair(raw)); } // カンマ抜けなどの崩れを直して読む
 }
 const ions = (a: unknown) => (Array.isArray(a) ? a : []).slice(0, 8).map((x: any) => ({ n: str(x?.n).slice(0, 30), mg: num(x?.mg) })).filter((x) => x.n);
 function cleanAna(a: any) {
@@ -68,10 +70,22 @@ async function callApi(body: any) {
 }
 const textOf = (d: any) => (d.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
 
+// 決まった形で必ず返してもらう（ツール呼び出しの形を強制する）
+async function structured(content: unknown, maxTokens = 2500) {
+  const d = await callApi({
+    model: MODEL, max_tokens: maxTokens, messages: [{ role: "user", content }],
+    tools: [{ name: "result", description: "調べた・読み取った結果を、指示された形式の項目で返す", input_schema: { type: "object", additionalProperties: true } }],
+    tool_choice: { type: "tool", name: "result" },
+  });
+  const t = (d.content || []).find((c: any) => c.type === "tool_use");
+  if (!t?.input || typeof t.input !== "object") throw new Error("結果を受け取れませんでした");
+  return t.input;
+}
+
 async function claude(content: unknown, search: boolean) {
+  if (!search) return await structured(content);
   const messages: any[] = [{ role: "user", content }];
-  const body: any = { model: MODEL, max_tokens: 3000, messages };
-  if (search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
+  const body: any = { model: MODEL, max_tokens: 3000, messages, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }] };
   let d = await callApi(body);
   // Web検索が長いと途中で一旦止まる（pause_turn）ので、続きを頼む
   for (let i = 0; i < 3 && d.stop_reason === "pause_turn"; i++) {
@@ -82,13 +96,9 @@ async function claude(content: unknown, search: boolean) {
   const found = (d.content || []).filter((c: any) => c.type === "web_search_tool_result" && Array.isArray(c.content))
     .flatMap((c: any) => c.content).filter((x: any) => x?.url).slice(0, 3).map((x: any) => ({ title: x.title || "", url: x.url }));
   const withSources = (j: any) => ((!Array.isArray(j.sources) || !j.sources.length) && found.length ? { ...j, sources: found } : j);
-  try { return withSources(pickJson(text)); } catch { /* 下でJSONだけ書き直してもらう */ }
-  // 調べた結果が文章で返ってきたときは、検索なしでJSONにまとめ直してもらう（安い）
-  const fix = await callApi({
-    model: MODEL, max_tokens: 1200,
-    messages: [{ role: "user", content: `次の調査メモを、指定の形式のJSONだけにまとめてください。前置きや説明、コードブロックの記号は書かないこと。メモに無い値は空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${text.slice(0, 6000)}` }],
-  });
-  return withSources(pickJson(textOf(fix)));
+  try { return withSources(pickJson(text)); } catch { /* 下で形を整え直す */ }
+  // 調べた結果が文章や崩れたJSONで返ってきたら、検索なしで決まった形にまとめ直してもらう（安い）
+  return withSources(await structured(`次の調査メモの内容を、指定の形式の項目にまとめてください。メモに無い値は空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${text.slice(0, 6000)}`));
 }
 
 // 新しいAPIキー（sb_secret_…）だけのプロジェクトでも、昔の service_role キーのプロジェクトでも動くようにする
