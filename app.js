@@ -371,6 +371,12 @@ function offerMore(x){
   b.hidden=false;
 }
 $("aiMore").onclick=()=>lookup(true);
+// 管理者にだけ、AIがどこで値を取れなかったかを出す（原因を調べるため）
+function showTrace(r){
+  if(!profile?.is_admin||r.cached)return;
+  const t=Array.isArray(r.trace)?r.trace.join(" → "):"（関数が古いままです。ai 関数をDeployし直してください）";
+  $("quotaNote").insertAdjacentHTML("beforeend",`<br><small style="color:var(--mut)">管理者用：${esc(t)}</small>`);
+}
 async function lookup(refresh=false){
   $("aiMore").hidden=true;
   if(guest())return askLogin("AI検索を使うにはログインが必要です（無料で毎月使えます）。このブラウザに保存した記録は、そのままアカウントに移ります。");
@@ -382,11 +388,11 @@ async function lookup(refresh=false){
     const x=r.result,src=srcLinks(x.sources);
     if(r.refreshed){
       applyAI(facO(x),r.filled?.length?`AIで調べて、${r.filled.join("・")}を足しました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。`+(src?`<br>出典：${src}`:""):`AIで調べましたが、新しくわかった値はありませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`,true,"lookNote");
-      $("quotaNote").textContent=quotaText(r.quota);btn.removeAttribute("aria-busy");return;
+      $("quotaNote").textContent=quotaText(r.quota);showTrace(r);btn.removeAttribute("aria-busy");return;
     }
     if(r.cached)offerMore(x);
-    applyAI(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):r.empty?`泉質やpHの値は見つかりませんでした${r.counted?"":"（回数は使っていません）"}。分析書を撮ると読み取れます。`:"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
-    $("quotaNote").textContent=quotaText(r.quota);
+    applyAI(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):r.empty?`泉質やpHの値は見つかりませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`:"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
+    $("quotaNote").textContent=quotaText(r.quota);showTrace(r);
   }catch(e){$("lookNote").textContent=aiErr(e)}
   btn.removeAttribute("aria-busy");
 }

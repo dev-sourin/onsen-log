@@ -95,6 +95,10 @@ async function structured(content: unknown, maxTokens = 2500) {
 
 const RESULT_TOOL = { name: "result", description: "調べた・読み取った結果を、指示された形式の項目で返す", input_schema: { type: "object", additionalProperties: true } };
 const hasValues = (j: any) => !!(j && (j.springName || (Array.isArray(j.springs) && j.springs.length) || j.temp || j.ph));
+// どこで値が取れなかったかの記録（管理者の画面にだけ出す）
+let TRACE: string[] = [];
+// 文章の中の、検索結果からの引用（cited_text）も集める。ここに実際の数値が書かれていることが多い
+const citesOf = (blocks: any[]) => [...new Set(blocks.filter((c: any) => c.type === "text").flatMap((c: any) => (c.citations || []).map((x: any) => x?.cited_text).filter(Boolean)))];
 async function claude(content: unknown, search: boolean) {
   if (!search) return await structured(content);
   const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
@@ -110,26 +114,33 @@ async function claude(content: unknown, search: boolean) {
   }
   const found = all.filter((c: any) => c.type === "web_search_tool_result" && Array.isArray(c.content))
     .flatMap((c: any) => c.content).filter((x: any) => x?.url).slice(0, 3).map((x: any) => ({ title: x.title || "", url: x.url }));
-  const withSources = (j: any) => ((!Array.isArray(j.sources) || !j.sources.length) && found.length ? { ...j, sources: found } : j);
+  const withSources = (j: any) => ((!Array.isArray(j?.sources) || !j.sources.length) && found.length ? { ...j, sources: found } : j);
+  TRACE.push(`検索${found.length}件・終了=${d.stop_reason}`);
   let j: any = null;
-  try { j = pickJson(textOf(d)); } catch { /* 下で答え直してもらう */ }
+  try { j = pickJson(textOf(d)); TRACE.push(hasValues(j) ? "1回目:値あり" : "1回目:JSONだが値が空"); } catch { TRACE.push("1回目:文章のみ"); }
   if (hasValues(j)) return withSources(j);
-  // 最後の答えに値が書かれていなくても、検索結果は同じ会話の中に残っている。
-  // それを見たうえで、決まった形式（result）で答え直してもらう
-  if (found.length) {
+  // 2回目：同じ会話の中で「JSONだけで答え直して」と頼む（検索結果は会話に残っている）
+  try {
+    const d2 = await callApi({ ...body, messages: [...messages, { role: "assistant", content: d.content }, { role: "user", content:
+      "ここまでの検索結果に書かれている値を使って、最初の指示の形式のJSONだけを返してください。検索結果に出てきた泉質名・源泉名・源泉温度・pH・分析書の値は省略せずに入れ、どこにも書かれていない項目だけを空にすること。説明文は不要です。" }] });
+    all.push(...(d2.content || []));
+    const j2 = pickJson(textOf(d2));
+    TRACE.push(hasValues(j2) ? "2回目:値あり" : "2回目:値が空");
+    if (hasValues(j2)) return withSources(j2);
+    if (!j) j = j2;
+  } catch (e) { TRACE.push("2回目:失敗 " + String((e as Error)?.message || e).slice(0, 80)); }
+  // 3回目：AIの文章と、検索結果からの引用をまとめて、決まった形に整理してもらう（検索なしで安い）
+  const notes = all.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+  const cites = citesOf(all).join("\n");
+  TRACE.push(`引用${citesOf(all).length}件`);
+  if (notes.trim() || cites.trim()) {
     try {
-      const d2 = await callApi({
-        model: MODEL, max_tokens: 3000, tools: [...tools, RESULT_TOOL], tool_choice: { type: "tool", name: "result" },
-        messages: [...messages, { role: "assistant", content: d.content }, { role: "user", content:
-          "ここまでの検索結果に書かれている値を使って、最初の指示の形式で result に入れてください。検索結果に出てきた泉質名・源泉名・源泉温度・pH・分析書の値は省略せずに入れ、どこにも書かれていない項目だけを空にすること。源泉が複数あれば、主な1つを上の項目に、残りを others に全部入れること。" }],
-      });
-      const t = (d2.content || []).find((c: any) => c.type === "tool_use")?.input;
-      if (t && typeof t === "object") return withSources(t);
-    } catch { /* 下へ */ }
+      const j3 = await structured(`次の調査メモと検索結果の抜粋に書かれている値を、指定の形式の項目にまとめてください。書かれている数値・泉質名・源泉名は省略せずに入れ、どこにも無い値だけ空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${notes.slice(0, 5000)}\n\n検索結果の抜粋:\n${cites.slice(0, 6000)}`);
+      TRACE.push(hasValues(j3) ? "3回目:値あり" : "3回目:値が空");
+      if (hasValues(j3) || !j) return withSources(j3);
+    } catch (e) { TRACE.push("3回目:失敗 " + String((e as Error)?.message || e).slice(0, 80)); }
   }
-  if (j) return withSources(j);
-  // それでもだめなら、最後の文章を決まった形にまとめ直してもらう（安い）
-  return withSources(await structured(`次の調査メモの内容を、指定の形式の項目にまとめてください。メモに無い値は空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${textOf(d).slice(0, 6000)}`));
+  return withSources(j || {});
 }
 
 // 保存済みの施設データ（old）の空いている項目だけを、AIの結果（add）で埋める。埋めた項目名も返す
@@ -171,6 +182,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = token ? await db.auth.getUser(token) : { data: { user: null } };
     if (!user) return json({ error: "ログインしてください" }, 401);
 
+    TRACE = ["関数の版 2026-12-21c"];
     const input = await req.json().catch(() => ({}));
     const mode = String(input.mode || "");
     const onsen = str(input.onsen), facility = str(input.facility);
@@ -221,10 +233,10 @@ Deno.serve(async (req) => {
         // すでに入っている値は書き換えず、空いているところだけAIの結果で埋める
         const { patch, filled } = fillBlanks(hit, row);
         if (filled.length) await db.from("facilities").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", hit.id);
-        return json({ result: { ...hit, ...patch, note: r.note }, cached: false, refreshed: true, filled, empty: !found, counted, quota: q() });
+        return json({ result: { ...hit, ...patch, note: r.note }, cached: false, refreshed: true, filled, empty: !found, counted, quota: q(), trace: TRACE });
       }
       if (r.springs.length || r.spring_name || r.ph || r.temp) await db.from("facilities").upsert(row, { onConflict: "key", ignoreDuplicates: true });
-      return json({ result: { ...row, note: r.note }, cached: false, empty: !found, counted, quota: q() });
+      return json({ result: { ...row, note: r.note }, cached: false, empty: !found, counted, quota: q(), trace: TRACE });
     }
 
     if (mode === "scan") {
