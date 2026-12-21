@@ -333,6 +333,7 @@ async function setRel(id,accept){
 // ---- settings
 async function openSet(){
   $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.endsWith("@users.onsen-log.app")?me.email.split("@")[0]:me.email}`:"";
+  $("sAdmin").hidden=!profile?.is_admin;
   $("shSet").classList.add("open");
   try{const r=await callAI({mode:"quota"}),q=r.quota;
     $("quota").innerHTML=`<div><b class="n">${q.web.used}/${q.web.limit}</b><small>Web検索</small></div><div><b class="n">${q.scan.used}/${q.scan.limit}</b><small>分析書の読み取り</small></div>`;
@@ -467,7 +468,14 @@ async function enter(user){
   if(me?.id===user.id)return;me=user;
   $("login").hidden=true;$("app").hidden=false;
   const {data}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();profile=data;
-  render();loadVisits();
+  render();loadVisits();loadAnn();
+}
+// ---- お知らせ（管理者ページから出したもの。×を押した人には次のお知らせまで出さない）
+async function loadAnn(){
+  const {data}=await sb.from("announcements").select("id,body,level").eq("active",true).order("created_at",{ascending:false}).limit(1);
+  const n=data?.[0];if(!n||localStorage.getItem("ann-x")===String(n.id))return;
+  $("annT").textContent=n.body;$("ann").classList.toggle("warn",n.level==="warn");$("ann").hidden=false;
+  $("annX").onclick=()=>{localStorage.setItem("ann-x",String(n.id));$("ann").hidden=true};
 }
 async function boot(){
   if(!SUPABASE_URL||!SUPABASE_ANON_KEY){$("setup").hidden=false;return}

@@ -199,3 +199,10 @@ input[type=date].in::-webkit-date-and-time-value{text-align:left}
 .ana-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-bottom:6px}
 .ana-g small{display:block;color:var(--mut);font-size:12px}.ana-g b{font-size:15px}
 .ana-g b{overflow-wrap:anywhere;display:block}
+
+.ann{display:flex;gap:10px;align-items:flex-start;margin:12px 14px 0;padding:12px 12px 12px 14px;border-radius:16px;background:var(--card);border-left:4px solid var(--band);font-size:14px;max-width:612px}
+@media(min-width:640px){.ann{margin:12px auto 0}}
+.ann.warn{border-left-color:var(--acc);background:light-dark(#fdece8,#2a1a17)}
+.ann p{margin:0;flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
+.ann button{min-width:32px;min-height:32px;border-radius:99px;font-size:18px;color:var(--mut)}
+#sAdmin[hidden]{display:none!important}

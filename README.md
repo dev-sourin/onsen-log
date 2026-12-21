@@ -53,7 +53,7 @@ supabase/functions/ai/index.ts     AI用の関数（Edge Function）
 
 **共通**
 - **Authentication → URL Configuration** の Site URL と Redirect URLs に `https://dev-sourin.github.io/onsen-log/` を入れる
-- schema.sql を先に実行済みなら、`supabase/migrations/` の SQL を番号順に1回ずつ実行（001：Googleの名前を表示名に、002：分析書の詳しい値の欄を追加、003：主な温泉地の代表的な施設の値）
+- schema.sql を先に実行済みなら、`supabase/migrations/` の SQL を番号順に1回ずつ実行（001：Googleの名前を表示名に、002：分析書の詳しい値の欄を追加、003：主な温泉地の代表的な施設の値、004：管理者ページ）
 
 ### 5. config.js にキーを書く
 **Project Settings → API Keys** の Project URL と **publishable key** を `config.js` に書きます（ブラウザに置いてよい公開用の値です。secret key は書かないこと）。
@@ -70,3 +70,18 @@ GitHub のリポジトリで **Settings → Pages → Branch: main / (root) → 
 - 入湯記録は本人だけが読み書きできます
 - フレンドに見えるのは、入湯回数・温泉名・都道府県・泉質の集計だけです（日付・施設・メモは見えません）
 - 「みんなの温泉データ」は、ログインした全員が読めます
+
+## 管理者ページ
+
+https://dev-sourin.github.io/onsen-log/admin.html
+
+1. SQL Editor で `supabase/migrations/004_admin.sql` を実行します。
+2. 自分のフレンドコード（アプリの「フレンド」タブに出る6文字）を使って、次の1行を実行します。
+
+   ```sql
+   update public.profiles set is_admin = true where friend_code = 'ここにフレンドコード';
+   ```
+
+3. アプリでログインしたまま管理者ページを開きます。設定画面にも「管理者ページ」のボタンが出ます。
+
+管理者かどうかはデータベースが判定するので、ページのURLを知っている人が開いても、管理者でなければ何も読めません。
