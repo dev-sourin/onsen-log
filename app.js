@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612211935";
+const APP_V="202612212005";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -118,6 +118,10 @@ async function loadVisits(){
 
 function shown(){isDemo=!!who;return (who?fv:visits).slice().sort((a,b)=>b.date.localeCompare(a.date))}
 function inYear(v){return year==="all"?v:v.filter(x=>x.date.startsWith(year))}
+// いちばん高い（dir=1）・低い（dir=-1）値と、それがどの記録・どの源泉かを返す
+function ext(v,k,dir){let r=null;
+  for(const x of v)for(const o of[null,...(x.others||[])]){const n=num(o?o[k]:x[k]);if(n==null)continue;if(!r||(dir>0?n>r.val:n<r.val))r={x,o,val:n}}
+  return r}
 // 1本目とほかの源泉をまとめた値（源泉温度・pHの集計用）
 const allOf=(v,k)=>v.flatMap(x=>[x[k],...(x.others||[]).map(o=>o[k])]).map(num).filter(x=>x!=null);
 function stats(v){
@@ -171,17 +175,24 @@ function drawPass(v,s,all){
   const yrs=Object.entries(by(x=>x.date.slice(0,4))).sort();
   const regs=REG.map(([l,a,b])=>{const ps=PREFS.slice(a,b);return[l,ps.filter(p=>s.pr.has(p)).length,ps.length]});
   const box=(a,b)=>`<div><b class="n">${a}</b><small>${b}</small></div>`;
+  // 記録ごとに、どの温泉・施設（・源泉）の値かを添える
+  const where=r=>`${esc(r.x.name)}${r.x.fac?"・"+esc(r.x.fac):""}${r.o?.source?`（${esc(r.o.source)}）`:""}`;
+  const recBox=(r,label,fmt)=>r?`<button type="button" class="rb" data-id="${esc(r.x.id)}"><b class="n">${fmt(r.val)}</b><small>${label}</small><span class="rw">${where(r)}</span></button>`:box("—",label);
+  const byDate=v.slice().sort((a,b)=>a.date.localeCompare(b.date));
+  const firstV=byDate.length?{x:byDate[0]}:null,lastV=byDate.length?{x:byDate[byDate.length-1]}:null;
+  const r5=v.filter(x=>+x.rate>0).sort((a,b)=>b.rate-a.rate||b.date.localeCompare(a.date)),best1=r5.length?{x:r5[0]}:null;
+  const topName=l=>{const c={};l.forEach(x=>c[x.name]=(c[x.name]||0)+1);const t=Object.entries(c).sort((a,b)=>b[1]-a[1]);return t[0][0]+(t.length>1?` ほか${t.length-1}か所`:"")};
   let h=`<div class="pan ph"><h3>${who?name+"のパスポート":"パスポート"}</h3><p class="s">${year==="all"?"全期間":year+"年"}・${fmtMD(first)}${first.slice(0,4)!==last.slice(0,4)?"（"+first.slice(0,4)+"）":""}〜${fmtMD(last)}</p>
-  <div class="rec r6">${box(s.n+"回","入湯")}${box(s.on,"温泉地")}${box(facs.size,"施設")}${box(s.pr.size+"/47","都道府県")}${box(Math.round(s.mins/6)/10+"h","入浴時間")}${box(avgR?"★"+avgR:"—","平均の評価")}</div></div>`;
+  <div class="rec r6">${box(s.n+"回","入湯")}${box(s.on,"温泉地")}${box(facs.size,"施設")}${box(s.pr.size+"/47","都道府県")}${box(s.sp.size+"/10","泉質")}${box(avgR?"★"+avgR:"—","平均の評価")}</div></div>`;
   if(who){const mine=board.find(r=>r.is_me),p=board.find(r=>r.id===who.id);if(mine&&p)h+=`<div class="pan"><h3>あなたと比べる</h3>${cmpHtml(p,mine,false)}</div>`}
   h+=`<div class="pan"><h3>泉質コレクション</h3><p class="s">環境省の療養泉10分類のうち <b class="n">${s.sp.size}</b> 種類</p>
   <div class="sp">${SP.map(([k,c])=>`<div class="${s.sp.has(k)?"on":""}" style="${s.sp.has(k)?"background:"+c:""}">${k.replace("泉","").replace("温","")}${s.sp.has(k)?`<b class="n">${cnt[k]}</b>`:""}</div>`).join("")}</div>
   ${s.sp.size<10?`<p class="s" style="margin-top:10px">まだの泉質：${SP.filter(([k])=>!s.sp.has(k)).map(([k])=>k).join("・")}</p>`:""}</div>
-  <div class="pan"><h3>記録</h3><div class="rec">
-  ${box(s.tmax!=null?s.tmax+"℃":"—","最高の源泉温度")}${box(temps.length?Math.min(...temps)+"℃":"—","最低の源泉温度")}
-  ${box(s.phmin!=null?"pH "+s.phmin:"—","いちばん酸性")}${box(s.phmax!=null?"pH "+s.phmax:"—","いちばんアルカリ性")}
-  ${box(Math.max(0,...v.map(x=>+x.min||0))+"分","最長の入浴")}${box(avgT?avgT+"℃":"—","源泉温度の平均")}
-  ${box(bestM?bestM[1].length+"回":"—",bestM?`いちばん入った月（${+bestM[0].slice(0,4)}/${+bestM[0].slice(5)}）`:"いちばん入った月")}${box(days<=0?"今日":days+"日前","最後の入湯")}</div>
+  <div class="pan"><h3>記録</h3><p class="s">押すと、その記録を開きます</p><div class="rec rrec">
+  ${recBox(ext(v,"temp",1),"最高の源泉温度",n=>n+"℃")}${recBox(ext(v,"temp",-1),"最低の源泉温度",n=>n+"℃")}
+  ${recBox(ext(v,"ph",-1),"いちばん酸性",n=>"pH "+n)}${recBox(ext(v,"ph",1),"いちばんアルカリ性",n=>"pH "+n)}
+  ${recBox(best1,"いちばん評価が高い",()=>"★"+best1.x.rate)}${recBox(firstV,firstV?`はじめての入湯（${firstV.x.date.slice(0,4)}年）`:"はじめての入湯",()=>fmtMD(firstV.x.date))}
+  ${recBox(lastV,"最後の入湯",()=>days<=0?"今日":days+"日前")}${box(bestM?bestM[1].length+"回":"—",bestM?`いちばん入った月（${+bestM[0].slice(0,4)}/${+bestM[0].slice(5)}）<br><span class="rw">${esc(topName(bestM[1]))}</span>`:"いちばん入った月")}</div>
   <p class="s" style="margin-top:10px">分析書の値がある記録：${withAna}件 ／ 源泉温度がある記録：${temps.length}件 ／ pHがある記録：${phs.length}件</p></div>
   <div class="pan"><h3>よく行く温泉地</h3>${hbars(top.map(([k,n])=>[k,n]),"回")}</div>
   ${best.length?`<div class="pan"><h3>評価の高い温泉</h3><div class="rank">${best.map(([k,r,n])=>`<div><span>${esc(k)}</span><i style="width:${r/5*100}%;background:#f6c64f"></i><b class="n">★${r.toFixed(1)}</b></div>`).join("")}</div></div>`:""}
@@ -194,6 +205,7 @@ function drawPass(v,s,all){
   <div class="pan"><h3>曜日別</h3>${hbars(wd.map((n,i)=>[WD[i]+"曜",n,i===0||i===6?"#e8543a":""]),"回")}</div>
   ${year==="all"&&yrs.length>1?`<div class="pan"><h3>年ごとの入湯回数</h3>${hbars(yrs.map(([y,l])=>[y+"年",l.length]),"回")}</div>`:""}`;
   $("pass").innerHTML=h;
+  $("pass").onclick=e=>{const b=e.target.closest(".rb[data-id]");if(b)openDet(b.dataset.id)};
 }
 function chips(sp){return `<div class="chips">${(sp||[]).map(k=>`<span class="chip" style="background:${SC[k]||"#ccc"}">${esc(k)}</span>`).join("")}</div>`}
 function codeOf(x){return esc(x.code||x.name.slice(0,2))}
@@ -584,7 +596,7 @@ function cmpHtml(p,mine,unf=true){
   const vs=(l,a,b,u="")=>`<div class="vs"><span class="n">${a}${u}</span><small>${l}</small><span class="n">${b}${u}</span><i style="--a:${a/Math.max(1,a+b)*100}%"></i></div>`;
   const list=(t,a)=>`<p><small>${t}</small><br>${a.length?a.slice(0,15).map(esc).join("、")+(a.length>15?` ほか${a.length-15}`:""):"なし"}</p>`;
   return `<div class="cmp"><p class="cmph"><b>あなた</b><span>vs</span><b>${esc(p.name)}さん</b></p>
-  ${vs("入湯回数",mine.visits,p.visits)}${vs("温泉地",mine.onsen,p.onsen)}${vs("都道府県",mine.prefs,p.prefs)}${vs("泉質",mine.springs,p.springs)}${vs("入浴時間",Math.round(mine.mins/6)/10,Math.round(p.mins/6)/10,"h")}
+  ${vs("入湯回数",mine.visits,p.visits)}${vs("温泉地",mine.onsen,p.onsen)}${vs("都道府県",mine.prefs,p.prefs)}${vs("泉質",mine.springs,p.springs)}
   ${list("どちらも入った温泉",same)}${list(`${p.name}さんだけが入った温泉（次の候補に）`,theirOn)}${list("あなただけが入った温泉",myOn)}
   ${list(`${p.name}さんだけの泉質`,theirSp)}${list("あなただけの泉質",mySp)}${list(`${p.name}さんだけが行った県`,theirPr)}${list("あなただけが行った県",myPr)}
   ${unf?`<button class="unf" data-unf="${p.id}">フレンドを解除</button>`:""}</div>`;
