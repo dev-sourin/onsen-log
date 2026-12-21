@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212251";
+const APP_V="202612220100";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -509,13 +509,13 @@ async function lookup(refresh=false){
   const btn=refresh?$("aiMore"):$("webBtn2");btn.setAttribute("aria-busy","true");$("sug").innerHTML="";
   try{
     const r=await callAIProgress({mode:"web",onsen:q,facility:fac,refresh});
-    const x=r.result,src=srcLinks(x.sources);
+    const x=r.result; // 出典はデータベース（施設データ）と管理者ページにだけ残し、記録画面には出さない
     if(r.refreshed){
-      applyAI(facO(x),r.filled?.length?`AIで調べて、${r.filled.join("・")}を足しました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。`+(src?`<br>出典：${src}`:""):`AIで調べましたが、新しくわかった値はありませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`,true,"lookNote");
+      applyAI(facO(x),r.filled?.length?`AIで調べて、${r.filled.join("・")}を足しました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。`:`AIで調べましたが、新しくわかった値はありませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`,true,"lookNote");
       $("quotaNote").textContent=quotaText(r.quota);showTrace(r);btn.removeAttribute("aria-busy");return;
     }
     if(r.cached)offerMore(x);
-    applyAI(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):r.empty?`泉質やpHの値は見つかりませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`:"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
+    applyAI(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):r.empty?`泉質やpHの値は見つかりませんでした${r.counted?"":"（ポイントは使っていません）"}。分析書を撮ると読み取れます。`:"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:""),!!fac,"lookNote");
     $("quotaNote").textContent=quotaText(r.quota);showTrace(r);
   }catch(e){$("lookNote").textContent=aiErr(e)}
   btn.removeAttribute("aria-busy");
