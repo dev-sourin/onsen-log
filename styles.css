@@ -562,3 +562,10 @@ body:not(.cs-simple) .det .g{border-top-color:color-mix(in srgb,var(--ink) 18%,t
 .stimg{display:block;width:min(62vw,300px);aspect-ratio:9/16;height:auto;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.25)}
 .stl ol{margin:8px 0 10px;padding-left:20px;font-size:14px;line-height:1.7}
 .det .sub2{margin-top:8px;background:var(--card);color:var(--ink)}
+.ts-url{display:flex;flex-direction:column;gap:10px;margin:0 0 18px}
+.ts-url input{width:100%;min-height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#eef7f6;font:500 15px Inter,system-ui,sans-serif;text-align:center;padding:0 12px}
+.ts-url .save{min-height:60px;font-size:20px;margin:0}
+.ts-url .save.ok{background:#2d9b6a}
+.ts-steps{text-align:left;margin:0 0 6px;padding-left:22px;font-size:15px;line-height:1.7;color:#cfe7e4}
+.ts-steps b{color:#fff}
+a.ts-sub{text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}

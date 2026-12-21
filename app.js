@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220209";
+const APP_V="202612220221";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -750,7 +750,7 @@ async function openStory(make,name,title){
   <button type="button" class="pbtn" id="stCopy">アプリのURLをコピー</button></div>`;
   $("dX").onclick=()=>{closeDet();URL.revokeObjectURL(url)};
   if(canShare)$("stShare").onclick=async()=>{try{await navigator.share({files:[file],title})}catch(e){if(e.name!=="AbortError")toast("共有できませんでした。画像を保存してください")}};
-  $("stCopy").onclick=async()=>{try{await navigator.clipboard.writeText(APP_URL);toast("URLをコピーしました")}catch(e){toast(APP_URL)}};
+  $("stCopy").onclick=async()=>{toast(await copyText(APP_URL)?"URLをコピーしました":APP_URL)};
 }
 let lastRank=null;
 function openDet(id,fromRank){
@@ -990,6 +990,7 @@ function fillSet(){
   $("sPtsV").textContent=(quotaInfo?.plan||profile?.plan)==="plus"?"plusプラン":"無料プラン";
 }
 $("sPts").onclick=()=>setPT("pts");
+$("sCopyUrl").onclick=async()=>{toast(await copyText(APP_URL)?"アプリのURLをコピーしました":APP_URL)};
 $("ptLogin").onclick=()=>askLogin(SAVE_MSG);
 $("sShare").onchange=async e=>{
   const v=e.target.checked;const {error}=await sb.from("profiles").update({share_log:v}).eq("id",me.id);
@@ -1283,20 +1284,38 @@ async function boot(){
 }
 boot();
 
-// ---- iPhone：Safari以外で開いたらSafariへ案内／Safariで初めて開いたらホーム画面への追加方法
+// ---- アプリの中のブラウザ（インスタ・LINEなど）で開いたら、Safari／Chromeへ案内
+// URLのコピーはどのアプリの中でも動くように、クリップボードの機能が使えないときは昔ながらの方法でコピーする
+async function copyText(t){
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);return true}}catch(e){}
+  try{const ta=document.createElement("textarea");ta.value=t;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;left:0;opacity:0;font-size:16px";document.body.appendChild(ta);
+    ta.focus();ta.select();ta.setSelectionRange(0,t.length);const ok=document.execCommand("copy");ta.remove();return ok}catch(e){return false}
+}
 (function(){
-  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
   const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
-  if(!ios||standalone)return;
+  if((!ios&&!android)||standalone)return;
   const url=location.origin+location.pathname;
   // LINEの中のブラウザは公式のパラメータで外のブラウザへ
   if(/Line\//.test(ua)&&!/openExternalBrowser=1/.test(location.search)){location.replace(url+"?openExternalBrowser=1");return}
-  const safari=/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Line\/|Instagram|FBAN|FBAV|Twitter|MicroMessenger/i.test(ua);
-  if(!safari){
-    $("toSafariBtn").href="x-safari-"+url;$("toSafari").hidden=false;$("tsSkip").onclick=()=>{$("toSafari").hidden=true};
-    $("copyUrl").onclick=async()=>{try{await navigator.clipboard.writeText(url);toast("コピーしました。Safariに貼り付けて開いてください")}catch(e){toast(url)}};
+  const inApp=/Instagram|FBAN|FBAV|FB_IAB|Line\/|Twitter|MicroMessenger|TikTok|musical_ly|BytedanceWebview|GSA\//i.test(ua)||(ios&&!/Safari/.test(ua));
+  const safari=ios&&/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua)&&!inApp;
+  if(ios?!safari:inApp){
+    const ig=/Instagram/i.test(ua),fb=/FBAN|FBAV|FB_IAB/i.test(ua),app=ig?"Instagram":fb?"Facebook":/Line\//.test(ua)?"LINE":/Twitter/i.test(ua)?"X":/TikTok|musical_ly|Bytedance/i.test(ua)?"TikTok":"";
+    const br=ios?"Safari":"Chrome";$("tsBr").textContent=br;
+    $("tsWhy").textContent=`${app?app+"の":"アプリの"}中のブラウザでは、Googleログインやホーム画面への追加がうまく動きません。`;
+    $("tsUrl").value=url;
+    $("tsSteps").innerHTML=(ig||fb?[`右上の「…」を押して、<b>「外部ブラウザで開く」</b>を選ぶ`,`出てこないときは、上の<b>「URLをコピー」</b>を押して、${br}のアドレス欄に貼り付けて開く`]
+      :[`上の<b>「URLをコピー」</b>を押す`,`${br}を開いて、アドレス欄に貼り付けて開く`]).map(t=>`<li>${t}</li>`).join("");
+    $("toSafariBtn").href=ios?"x-safari-"+url:`intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+    $("toSafari").hidden=false;$("tsSkip").onclick=()=>{$("toSafari").hidden=true};
+    $("tsUrl").onclick=e=>e.target.select();
+    $("copyUrl").onclick=async()=>{const ok=await copyText(url);const b=$("copyUrl");
+      if(ok){b.textContent="コピーしました ✓";b.classList.add("ok");toast(`${br}を開いて、アドレス欄に貼り付けてください`);setTimeout(()=>{b.textContent="URLをコピー";b.classList.remove("ok")},3000)}
+      else{$("tsUrl").focus();$("tsUrl").select();toast("URLを長押しして「コピー」を選んでください")}};
     return;
   }
+  if(!ios)return;
   let seen=false;try{seen=localStorage.getItem("a2hs-seen")==="1"}catch(e){}
   if(seen)return;
   $("a2hsBody").innerHTML=`<ol><li>画面下の<b>共有ボタン</b>（四角から矢印が上に出たマーク）を押す。見当たらないときは「…」を押すと出てきます</li><li>メニューを下へ送って<b>「ホーム画面に追加」</b>を押す</li><li>右上の<b>「追加」</b>を押す</li></ol><p>ホーム画面にできた「湯めぐり」のアイコンから開くと、アプリのように全画面で使えます。</p>`;

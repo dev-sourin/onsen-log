@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612220209">
+<link rel="stylesheet" href="styles.css?v=202612220221">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d3b3e;color:#eef7f6;transition:opacity .45s ease,visibility .45s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -170,6 +170,7 @@
 <button type="button" class="lrow" id="sPts"><span>ポイントとプラン</span><small id="sPtsV"></small></button>
 </div>
 <h3 class="sh3">そのほか</h3>
+<button type="button" class="lrow" id="sCopyUrl"><span>アプリのURLをコピー</span><small>友だちに送るときに</small></button>
 <a class="lrow" href="tokushoho.html"><span>特定商取引法に基づく表記</span></a>
 <a class="lrow" id="sAdmin" href="admin.html" hidden><span>管理者ページ</span></a>
 <button class="save" id="sOut" type="button" style="background:var(--card);color:var(--ink);margin-top:18px">ログアウト</button>
@@ -243,10 +244,11 @@
 </div>
 <div class="tosafari" id="toSafari" hidden role="dialog" aria-modal="true" aria-labelledby="tsT"><div class="ts-in">
 <img class="ts-ic" src="icon-192.png" alt="" width="96" height="96">
-<h2 id="tsT">Safariで<br>開いてください</h2>
-<p>このブラウザでは、Googleログインやホーム画面への追加がうまく動かないことがあります。</p>
-<a class="save" id="toSafariBtn" href="#">Safariで開く</a>
-<button type="button" class="ts-sub" id="copyUrl">開かないときは、URLをコピーしてSafariに貼る</button>
+<h2 id="tsT"><span id="tsBr">Safari</span>で<br>開いてください</h2>
+<p id="tsWhy">アプリの中のブラウザでは、Googleログインやホーム画面への追加がうまく動きません。</p>
+<div class="ts-url"><input id="tsUrl" readonly aria-label="このページのURL"><button type="button" class="save" id="copyUrl">URLをコピー</button></div>
+<ol class="ts-steps" id="tsSteps"></ol>
+<a class="ts-sub" id="toSafariBtn" href="#">うまくいけば、ここから直接ひらけます</a>
 <button type="button" class="ts-sub ts-skip" id="tsSkip">このまま使う</button>
 </div></div>
 <div class="a2hs" id="a2hs" hidden role="dialog" aria-modal="true" aria-labelledby="a2hsT"><div class="a2hs-card">
@@ -256,6 +258,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612220209"></script>
+<script type="module" src="app.js?v=202612220221"></script>
 </body>
 </html>
