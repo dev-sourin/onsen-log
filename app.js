@@ -4,13 +4,14 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212221";
-(async()=>{try{
+const APP_V="202612212226";
+async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
-  if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
+  if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
   sessionStorage.setItem("v-tried",v);
-  await fetch(location.pathname,{cache:"reload"});location.reload();
-}catch(e){}})();
+  await fetch(location.pathname,{cache:"reload"});location.reload();return true;
+}catch(e){return false}}
+checkVersion();
 
 const PREFS="北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 埼玉 千葉 東京 神奈川 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 愛知 三重 滋賀 京都 大阪 兵庫 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄".split(" ");
 const SP=[["単純温泉","#7fc4e6"],["塩化物泉","#4f93d6"],["炭酸水素塩泉","#8fd3a6"],["硫酸塩泉","#bd9be3"],["二酸化炭素泉","#a9e3f0"],["含鉄泉","#d98a5b"],["酸性泉","#f07a66"],["含よう素泉","#c9a96b"],["硫黄泉","#f0d354"],["放射能泉","#9aa6f0"]];
@@ -142,8 +143,8 @@ function drawLoading(){
   $("list").innerHTML=`<p class="mh">${SK("6em")}</p>`+[0,1,2].map(()=>`<div class="sk-card"><i class="sk sq"></i><div>${SK("60%")}${SK("40%",.8)}${SK("75%",.8)}</div></div>`).join("");
   $("pass").innerHTML=`<div class="pan">${SK("8em",1.2)}<div class="sk-grid">${"<i class='sk'></i>".repeat(6)}</div></div><div class="pan">${SK("10em",1.2)}${SK("100%",4)}</div>`;
 }
-async function loadVisits(){
-  loading=true;render();
+async function loadVisits(quiet){
+  if(!quiet){loading=true;render()}
   const {data,error}=await sb.from("visits").select("*").order("date",{ascending:false});
   loading=false;
   if(error){toast("記録を読み込めませんでした");render();hideSplash();return}
@@ -831,9 +832,10 @@ async function loadQuota(){
 function drawPlan(){
   const b=billInfo,q=quotaInfo,plus=(b?.plan||q?.plan)==="plus";
   $("planCard").className="plan"+(plus?" plus":"");
-  $("planCard").innerHTML=`<small>いまのプラン</small><b>${plus?"plusプラン":"無料プラン"}</b><span>毎月 ${q?.limit??(plus?200:30)}pt${plus&&b?.plan_until?`・次の更新 ${new Date(b.plan_until).toLocaleDateString("ja-JP")}`:""}</span>
+  $("planCard").innerHTML=`<small>いまのプラン</small><b>${plus?"plusプラン":"無料プラン"}</b><span>毎月 ${q?.limit??(plus?200:30)}pt${plus&&b?.plan_until&&b?.plan_status!=="canceling"?`・次の更新 ${new Date(b.plan_until).toLocaleDateString("ja-JP")}`:""}</span>
   ${b?.plan_status==="past_due"?'<p class="warn">支払いができていません。「支払いの管理」からカードを確認してください。</p>':""}
-  ${plus&&b?.can_manage?'<button type="button" id="bManage">支払いの管理・解約</button>':""}
+  ${plus&&b?.plan_status==="canceling"?`<p class="warn soft">解約済みです。${b.plan_until?new Date(b.plan_until).toLocaleDateString("ja-JP")+"まで":"期間の終わりまで"}plusプランを使えて、そのあと自動で無料プランに戻ります。それ以降に支払いは発生しません。</p>`:""}
+  ${plus&&b?.can_manage?`<button type="button" id="bManage">${b?.plan_status==="canceling"?"支払いの管理（解約の取り消し）":"支払いの管理・解約"}</button>`:""}
   ${!plus&&b?.enabled?`<button type="button" id="bUp">plusにする　${yen(b.plus.amount)}/月</button>`:""}
   ${!plus&&b?.enabled?`<p class="terms">月額${yen(b.plus.amount)}（税込）・毎月${b.plus.pt}pt。申し込み日から毎月自動で更新されます。いつでも解約でき、解約後も支払い済みの期間の終わりまで使えます。解約は、このカードの「支払いの管理・解約」から行えます。<a href="tokushoho.html">特定商取引法に基づく表記</a></p>`:""}
   ${!plus&&b?.can_manage?'<button type="button" class="lnk" id="bManage">支払いの履歴・領収書</button>':""}
@@ -979,7 +981,25 @@ function drawSel(pts,fpts=[]){
 $("yrs").onclick=e=>{const b=e.target.closest("[data-y]");if(b){year=b.dataset.y;render()}};
 $("list").onclick=e=>{if(e.target.id==="firstAdd")return openForm();const b=e.target.closest(".tk");if(b)openDet(b.dataset.id)};
 $("tLog").onclick=()=>setTab("log");$("tMap").onclick=()=>setTab("map");$("tFr").onclick=()=>setTab("fr");$("tPass").onclick=()=>setTab("pass");
-$("tAdd").onclick=()=>openForm();$("tSet").onclick=openSet;
+$("tAdd").onclick=()=>openForm();
+// 右上の「更新」：アプリの新しい版があれば読み直し、なければ今の画面のデータを取り直す
+let refreshing=false;
+$("tSet").onclick=async()=>{
+  if(refreshing)return;refreshing=true;$("tSet").classList.add("spin-on");
+  try{
+    if(await checkVersion(true))return;
+    if(guest()){visits=gLoad();render()}
+    else{
+      const jobs=[loadVisits(true),loadNotifs()];
+      if(tab==="fr")jobs.push(loadFriends());else jobs.push(loadBoard());
+      if(who)jobs.push(setWho(who.id));
+      if(tab==="pass"&&pt==="pts")jobs.push(fillPts());
+      if(tab==="pass"&&pt==="set")fillSet();
+      await Promise.all(jobs);
+    }
+    toast("最新の情報にしました");
+  }finally{refreshing=false;$("tSet").classList.remove("spin-on")}
+};
 $("webBtn2").onclick=lookup;$("fScan").onchange=e=>scan(e.target.files[0]);
 $("fX").onclick=()=>$("shForm").classList.remove("open");
 $("fName").addEventListener("input",suggest);$("fName").addEventListener("input",()=>{$("fCode").value=codes[nkey($("fName").value)]||""});$("fFac").addEventListener("input",suggestFac);$("fFac").addEventListener("focus",()=>{if(!$("fFac").value.trim()&&$("fName").value.trim())suggestFac()});
@@ -1055,6 +1075,7 @@ async function loadAnn(){
 }
 let afterPay=false;
 function paidReturn(){
+  if(new URLSearchParams(location.search).get("from")==="portal"){history.replaceState(null,"",location.pathname);afterPay=true;return}
   const p=new URLSearchParams(location.search).get("paid");if(!p)return;
   history.replaceState(null,"",location.pathname);
   if(p!=="cancel")afterPay=true;

@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     const pack = { pt: envN("PACK_PT", 80) };
     const plusLim = { pt: envN("PLUS_PT", 200) };
     const cost = { web: Math.max(1, envN("WEB_PT", 3)), scan: Math.max(1, envN("SCAN_PT", 1)) };
-    const isPlus = prof?.plan === "plus" && ["active", "trialing", "past_due"].includes(prof?.plan_status || "active");
+    const isPlus = prof?.plan === "plus" && ["active", "trialing", "past_due", "canceling"].includes(prof?.plan_status || "active");
 
     if (mode === "info") {
       if (!enabled) return json({ enabled: false });
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     // 支払いの管理（カードの変更・解約・領収書）
     if (mode === "portal") {
       if (!prof?.stripe_customer_id) return json({ error: "まだ支払いの記録がありません" }, 400);
-      const s = await stripe("billing_portal/sessions", { customer: prof.stripe_customer_id, return_url: app, locale: "ja" });
+      const s = await stripe("billing_portal/sessions", { customer: prof.stripe_customer_id, return_url: app + "?from=portal", locale: "ja" });
       return json({ url: s.url });
     }
 

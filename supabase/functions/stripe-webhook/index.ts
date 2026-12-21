@@ -89,10 +89,12 @@ async function applySub(sub: any, db: any, uid?: string) {
   // 一時停止中（カスタマーポータルの「一時停止」）は支払いが止まっているので、plusにしない
   const paused = !!sub.pause_collection;
   const live = ["active", "trialing", "past_due"].includes(sub.status) && !paused;
-  const end = periodEnd(sub);
+  // 解約の予約済み（期間の終わりで止まる）。期間の終わりまではplusのまま使える
+  const canceling = live && !!(sub.cancel_at || sub.cancel_at_period_end);
+  const end = (canceling && sub.cancel_at) || periodEnd(sub);
   const patch: Record<string, unknown> = {
     plan: live ? "plus" : "free",
-    plan_status: paused ? "paused" : sub.status,
+    plan_status: paused ? "paused" : canceling ? "canceling" : sub.status,
     plan_until: end ? new Date(end * 1000).toISOString() : null,
   };
   if (uid) await db.from("profiles").update({ ...patch, stripe_customer_id: sub.customer }).eq("id", uid);

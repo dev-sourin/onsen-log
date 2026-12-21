@@ -479,3 +479,7 @@ body.hero-min .hero svg.st{width:120px;top:-20px}
 body.hero-min .add{display:none}
 .plan .terms{font-size:12px;line-height:1.6;opacity:.85;margin:8px 0 0}
 .plan .terms a,#billNote a{color:inherit;text-decoration:underline}
+.gear{display:inline-flex;align-items:center;gap:5px}
+.gear svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.gear.spin-on svg{animation:rot .8s linear infinite}
+.plan .warn.soft{background:rgba(238,247,246,.14);color:inherit}
