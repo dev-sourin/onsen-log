@@ -72,6 +72,35 @@ function toast(t){const e=document.createElement("div");e.className="toast";e.te
 // ---- data
 const fromRow=r=>({id:r.id,date:r.date,name:r.name,pref:r.pref||"",code:r.code||"",fac:r.fac||"",sp:r.sp||[],temp:r.temp||"",ph:r.ph||"",min:r.min??"",rate:r.rate||0,memo:r.memo||"",spName:r.sp_name||"",src:r.src||"",addr:r.addr||"",lat:r.lat,lng:r.lng,ana:r.analysis||{}});
 const toRow=x=>({date:x.date,name:x.name,pref:x.pref||null,code:x.code||null,fac:x.fac||null,sp:x.sp,temp:x.temp||null,ph:x.ph||null,min:x.min===""?null:parseInt(x.min)||null,rate:x.rate||null,memo:x.memo||null,sp_name:x.spName||null,src:x.src||null,addr:x.addr||null,lat:x.lat??null,lng:x.lng??null,analysis:x.ana||{},updated_at:new Date().toISOString()});
+// ---- ログインしていない人（お試し）：記録はこのブラウザ（localStorage）にだけ保存する
+const GKEY="guest-visits";
+const guest=()=>!me;
+function gLoad(){try{return JSON.parse(localStorage.getItem(GKEY)||"[]")}catch(e){return[]}}
+function gStore(){try{localStorage.setItem(GKEY,JSON.stringify(visits))}catch(e){toast("ブラウザに保存できませんでした")}}
+const gid=()=>"local-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
+function enterGuest(){
+  $("login").hidden=true;$("app").hidden=false;
+  visits=gLoad();render();guestUI();
+  setupGoogleButton().catch(()=>{});
+}
+function guestUI(){$("gBar").hidden=!(guest()&&visits.length)}
+// ログイン画面を、アプリの上に重ねて出す（「あとで」で閉じられる）
+function askLogin(msg){
+  $("lMsg").textContent=msg;$("lErr").textContent="";
+  $("login").classList.add("over");$("lLater").hidden=false;$("login").hidden=false;
+  for(const s of["shForm","shSet"])$(s).classList.remove("open");closeDet();
+}
+$("lLater").onclick=()=>{$("login").hidden=true;localStorage.setItem("login-later",Date.now())};
+const SAVE_MSG="記録をなくさないように、Googleでログインしましょう。このブラウザに保存した記録は、そのままアカウントに移ります。";
+$("gBarBtn").onclick=()=>askLogin(SAVE_MSG);
+$("sLogin").onclick=()=>askLogin(SAVE_MSG);
+// ログインしたら、ブラウザに保存していた記録をアカウントに移す
+async function migrateGuest(){
+  const list=gLoad();if(!list.length)return;
+  const {error}=await sb.from("visits").insert(list.map(toRow));
+  if(error){toast("ブラウザの記録を移せませんでした。もう一度ログインし直してください");return}
+  localStorage.removeItem(GKEY);toast(`ブラウザの記録${list.length}件をアカウントに保存しました`);
+}
 async function loadVisits(){
   const {data,error}=await sb.from("visits").select("*").order("date",{ascending:false});
   if(error){toast("記録を読み込めませんでした");return}
@@ -118,7 +147,7 @@ function card(x){
   return `<button class="tk" data-id="${esc(x.id)}"><div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
   <div class="r2"><span>日付<b class="n">${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>入浴<b class="n">${x.min?esc(x.min)+"分":"—"}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span></div></button>`;
 }
-function setTab(t){tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr")loadFriends()}
+function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr")loadFriends()}
 
 // ---- form
 function drawSp(){$("fSp").innerHTML=SP.map(([k,c])=>`<button type="button" data-sp="${k}" aria-pressed="${selSp.has(k)}" style="${selSp.has(k)?"background:"+c:""}">${k}</button>`).join("")}
@@ -240,6 +269,7 @@ function aiErr(e){
   return e?.error?`調べられませんでした（${e.error}）`:"調べられませんでした。手入力してください。";
 }
 async function lookup(){
+  if(guest())return askLogin("AI検索を使うにはログインが必要です（無料で毎月使えます）。このブラウザに保存した記録は、そのままアカウントに移ります。");
   const q=$("fName").value.trim(),fac=$("fFac").value.trim();
   if(!q&&!fac){$("lookNote").textContent="温泉名か施設名を入れてください。";return}
   const btn=$("webBtn2");btn.setAttribute("aria-busy","true");$("sug").innerHTML="";$("lookNote").textContent="調べています…（30秒ほど）";
@@ -257,7 +287,8 @@ async function shrink(file){
   return c.toDataURL("image/jpeg",.85).split(",")[1];
 }
 async function scan(file){
-  if(!file)return;$("scanL").setAttribute("aria-busy","true");$("lookNote").textContent="分析書を読み取っています…";
+  if(!file)return;
+  if(guest()){$("fScan").value="";return askLogin("分析書の読み取りを使うにはログインが必要です（無料で毎月使えます）。このブラウザに保存した記録は、そのままアカウントに移ります。")}$("scanL").setAttribute("aria-busy","true");$("lookNote").textContent="分析書を読み取っています…";
   try{
     const image=await shrink(file);
     const r=await callAI({mode:"scan",image,onsen:$("fName").value.trim(),facility:$("fFac").value.trim()});
@@ -272,6 +303,15 @@ async function save(e){
   e.preventDefault();
   const x={date:$("fDate").value,name:$("fName").value.trim(),pref:$("fPref").value.trim(),code:$("fCode").value.trim().toUpperCase(),fac:$("fFac").value.trim(),sp:[...selSp],temp:$("fTemp").value.trim(),ph:$("fPh").value.trim(),min:$("fMin").value.trim(),rate,memo:$("fMemo").value.trim(),spName:$("fSpName").value.trim(),src:$("fSrc").value.trim(),addr:$("fAddr").value.trim(),lat:geo?geo.lat:null,lng:geo?geo.lng:null,ana:getAna()};
   if(!x.name||!x.date)return;
+  if(guest()){
+    const v={...x,id:editId||gid()},i=visits.findIndex(y=>y.id===v.id);if(i>=0)visits[i]=v;else visits.push(v);
+    gStore();$("shForm").classList.remove("open");$("form").reset();
+    if(year!=="all"&&!v.date.startsWith(year))year="all";render();guestUI();
+    const later=+localStorage.getItem("login-later")||0;
+    if(!editId&&Date.now()-later>864e5)setTimeout(()=>askLogin(`${visits.length===1?"1件目を記録しました！":`記録が${visits.length}件になりました。`}${SAVE_MSG}`),400);
+    else toast("このブラウザに保存しました");
+    return;
+  }
   const btn=e.submitter||$("form").querySelector(".save");btn.disabled=true;
   const q=editId?sb.from("visits").update(toRow(x)).eq("id",editId).select().single():sb.from("visits").insert(toRow(x)).select().single();
   const {data,error}=await q;btn.disabled=false;
@@ -281,6 +321,7 @@ async function save(e){
   if(year!=="all"&&!v.date.startsWith(year))year="all";render();toast("保存しました");
 }
 async function del(id){
+  if(guest()){visits=visits.filter(v=>v.id!==id);gStore();closeDet();render();guestUI();return}
   const {error}=await sb.from("visits").delete().eq("id",id);
   if(error){toast("削除できませんでした");return}
   visits=visits.filter(v=>v.id!==id);closeDet();render();
@@ -307,6 +348,7 @@ function closeDet(){$("shDet").classList.remove("open")}
 let board=[],metric="springs",pick=null;
 const METS=[["springs","泉質",10],["prefs","都道府県",47],["onsen","温泉地",0],["visits","入湯回数",0]];
 async function loadFriends(){
+  if(guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");
   $("myCode").textContent=profile?.friend_code||"------";
   const [l,b]=await Promise.all([sb.rpc("friend_list"),sb.rpc("friend_board")]);
   const list=l.data||[];board=b.data||[];
@@ -334,6 +376,8 @@ async function setRel(id,accept){
 
 // ---- settings
 async function openSet(){
+  $("sGuest").hidden=!guest();$("sAcct").hidden=guest();
+  if(guest()){$("shSet").classList.add("open");return}
   $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.endsWith("@users.onsen-log.app")?me.email.split("@")[0]:me.email}`:"";
   $("sAdmin").hidden=!profile?.is_admin;
   $("shSet").classList.add("open");
@@ -503,9 +547,9 @@ $("lNew").onclick=async()=>{$("lErr").textContent="";const c=creds();if(!c)retur
 
 async function enter(user){
   if(me?.id===user.id)return;me=user;
-  $("login").hidden=true;$("app").hidden=false;
+  $("login").hidden=true;$("login").classList.remove("over");$("app").hidden=false;$("gBar").hidden=true;
   const {data}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();profile=data;
-  render();loadVisits();loadAnn();
+  render();await migrateGuest();loadVisits();loadAnn();
 }
 // ---- お知らせ（管理者ページから出したもの。×を押した人には次のお知らせまで出さない）
 async function loadAnn(){
@@ -526,7 +570,7 @@ async function boot(){
   sb=createClient(SUPABASE_URL.trim(),SUPABASE_ANON_KEY.trim(),{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((ev,s)=>{if(s?.user)enter(s.user)});
   const {data:{session}}=await sb.auth.getSession();
-  if(session?.user)enter(session.user);else{$("login").hidden=false;setupGoogleButton().catch(()=>{})}
+  if(session?.user)enter(session.user);else enterGuest();
 }
 boot();
 

@@ -20,7 +20,7 @@
 <div class="login" id="login" hidden><div class="box">
 
 <h1>♨ 湯めぐり<br>ログ</h1>
-<p>入った温泉を記録して、泉質や都道府県を集めて、友だちと比べよう。</p>
+<p id="lMsg">入った温泉を記録して、泉質や都道府県を集めて、友だちと比べよう。</p>
 <div id="gBtn" hidden style="display:flex;justify-content:center;min-height:48px"></div>
 <button class="save" type="button" id="lGoogle" style="background:#fff;color:#1f1f1f;display:flex;align-items:center;justify-content:center;gap:10px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Googleでログイン</button>
 <details id="lAlt" style="margin-top:18px"><summary style="min-height:44px;display:flex;align-items:center;color:#bfe0dc;font-size:14px;cursor:pointer">ユーザー名とパスワードで使う</summary>
@@ -30,6 +30,7 @@
 <button class="save" type="button" id="lNew" style="background:transparent;border:2px solid #eef7f6;margin-top:10px">はじめての人は登録</button></form></details>
 <p class="err" id="lErr"></p>
 <small>Googleアカウントの名前は、設定画面でいつでも変えられます。ユーザー名で使う場合、パスワードを忘れると自分では戻せません。</small>
+<button type="button" class="later" id="lLater" hidden>あとで（ログインせずに続ける）</button>
 </div></div>
 <div class="login" id="setup" hidden><div class="box"><h1>あと少し</h1><p>config.js に Supabase の URL とキーを書くと動きます。手順は README を見てください。</p></div></div>
 <div id="app" hidden>
@@ -44,6 +45,7 @@
 <div class="kp" id="kp"></div>
 <p class="demo" id="demo" hidden>表示中はサンプルの記録です。最初の記録を追加すると消えます。</p>
 </header>
+<div class="gbar" id="gBar" hidden><p>記録はこのブラウザだけに保存中です</p><button type="button" id="gBarBtn">ログインして保存</button></div>
 <div class="ann" id="ann" hidden role="status"><p id="annT"></p><button id="annX" type="button" aria-label="お知らせを閉じる">×</button></div>
 
 <section class="view" id="vLog">
@@ -131,6 +133,8 @@
 <div class="sh" id="shSet" role="dialog" aria-modal="true" aria-labelledby="sT"><div class="bd">
 <div class="grab"></div>
 <div class="hd"><span style="width:60px"></span><h2 id="sT">設定</h2><button id="sX">閉じる</button></div>
+<div class="guestbox" id="sGuest" hidden><b>ログインしていません</b><p>記録はこのブラウザだけに保存されています。ブラウザのデータを消したり機種を変えたりすると、記録が消えてしまいます。ログインすると記録がアカウントに移り、AI検索とフレンドも使えるようになります。</p><button class="save" id="sLogin" type="button">Googleでログインして保存する</button></div>
+<div id="sAcct">
 <label class="f">表示名（フレンドに見えます）<input class="in" id="sName" maxlength="20"></label>
 <button class="save" id="sSave" type="button" style="margin-top:10px">名前を保存</button>
 <h3 style="margin:22px 0 0;font-size:16px">AIポイント <span class="plan-n" id="planName"></span></h3>
@@ -147,6 +151,7 @@
 </div>
 <form class="promo" id="promoF"><input class="in" id="promoIn" placeholder="プロモーションコード" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="32"><button class="pbtn" id="promoBtn" type="submit">使う</button></form>
 <p class="note" id="promoMsg" role="status"></p>
+</div>
 <p class="note"><a href="tokushoho.html">特定商取引法に基づく表記</a></p>
 <a class="save" id="sAdmin" href="admin.html" hidden style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:var(--band);color:#eef7f6">管理者ページ</a>
 <button class="save" id="sOut" type="button" style="background:var(--card);color:var(--ink)">ログアウト</button>
