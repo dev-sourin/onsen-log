@@ -20,12 +20,12 @@
 <div class="login" id="login" hidden><div class="box">
 <h1>♨ 湯めぐり<br>ログ</h1>
 <p>入った温泉を記録して、泉質や都道府県を集めて、友だちと比べよう。</p>
-<form id="lForm"><label class="f" style="color:#bfe0dc">メールアドレス<input class="in" id="lEmail" type="email" autocomplete="email" required></label>
-<button class="save" type="submit" id="lBtn">ログイン用のコードを送る</button></form>
-<form id="cForm" hidden><label class="f" style="color:#bfe0dc">メールに届いたコード<input class="in n" id="lCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-<button class="save" type="submit">ログイン</button><button type="button" id="lBack" class="gear" style="margin-top:8px">メールアドレスを変える</button></form>
+<form id="lForm"><label class="f" style="color:#bfe0dc">ユーザー名（半角英数字と _ 、3〜20文字）<input class="in" id="lUser" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
+<label class="f" style="color:#bfe0dc">パスワード（6文字以上）<input class="in" id="lPass" type="password" autocomplete="current-password" minlength="6" required></label>
+<button class="save" type="submit" id="lBtn">ログイン</button>
+<button class="save" type="button" id="lNew" style="background:transparent;border:2px solid #eef7f6;margin-top:10px">はじめての人は登録</button></form>
 <p class="err" id="lErr"></p>
-<small>パスワードは不要です。初めての人も同じ手順で登録できます。</small>
+<small>メールアドレスは使いません。パスワードを忘れると戻せないので、メモしておいてください。</small>
 </div></div>
 <div class="login" id="setup" hidden><div class="box"><h1>あと少し</h1><p>config.js に Supabase の URL とキーを書くと動きます。手順は README を見てください。</p></div></div>
 <div id="app" hidden>

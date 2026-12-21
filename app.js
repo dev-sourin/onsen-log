@@ -269,7 +269,7 @@ async function setRel(id,accept){
 
 // ---- settings
 async function openSet(){
-  $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email}`:"";
+  $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.split("@")[0]}`:"";
   $("shSet").classList.add("open");
   try{const r=await callAI({mode:"quota"}),q=r.quota;
     $("quota").innerHTML=`<div><b class="n">${q.web.used}/${q.web.limit}</b><small>Web検索</small></div><div><b class="n">${q.scan.used}/${q.scan.limit}</b><small>分析書の読み取り</small></div>`;
@@ -365,17 +365,20 @@ $("sX").onclick=()=>$("shSet").classList.remove("open");
 $("sSave").onclick=async()=>{const n=$("sName").value.trim().slice(0,20);if(!n)return;const {error}=await sb.from("profiles").update({name:n}).eq("id",me.id);if(error)toast("保存できませんでした");else{profile.name=n;toast("保存しました")}};
 $("sOut").onclick=async()=>{await sb.auth.signOut();location.reload()};
 
-// ---- login
-let lEmail="";
-$("lForm").onsubmit=async e=>{e.preventDefault();lEmail=$("lEmail").value.trim();$("lErr").textContent="";$("lBtn").disabled=true;
-  const {error}=await sb.auth.signInWithOtp({email:lEmail,options:{emailRedirectTo:location.origin+location.pathname}});
-  $("lBtn").disabled=false;
-  if(error){$("lErr").textContent="送れませんでした："+error.message;return}
-  $("lForm").hidden=true;$("cForm").hidden=false;$("lErr").textContent="メールを送りました。届いたコードを入れるか、メールのリンクを開いてください。";$("lCode").focus()};
-$("cForm").onsubmit=async e=>{e.preventDefault();
-  const {error}=await sb.auth.verifyOtp({email:lEmail,token:$("lCode").value.trim(),type:"email"});
-  if(error)$("lErr").textContent="コードが違うか、期限切れです。"};
-$("lBack").onclick=()=>{$("cForm").hidden=true;$("lForm").hidden=false;$("lErr").textContent=""};
+// ---- login（ユーザー名＋パスワード。メールは送らない）
+const USER_RE=/^[a-z0-9_]{3,20}$/;
+const mailOf=u=>`${u}@users.onsen-log.app`;
+function creds(){const u=$("lUser").value.trim().toLowerCase(),p=$("lPass").value;
+  if(!USER_RE.test(u)){$("lErr").textContent="ユーザー名は半角英数字と _ で3〜20文字にしてください。";return null}
+  if(p.length<6){$("lErr").textContent="パスワードは6文字以上にしてください。";return null}
+  return{u,p}}
+$("lForm").onsubmit=async e=>{e.preventDefault();$("lErr").textContent="";const c=creds();if(!c)return;$("lBtn").disabled=true;
+  const {error}=await sb.auth.signInWithPassword({email:mailOf(c.u),password:c.p});$("lBtn").disabled=false;
+  if(error)$("lErr").textContent=/invalid/i.test(error.message)?"ユーザー名かパスワードが違います。はじめての人は「登録」を押してください。":"ログインできませんでした："+error.message};
+$("lNew").onclick=async()=>{$("lErr").textContent="";const c=creds();if(!c)return;$("lNew").disabled=true;
+  const {data,error}=await sb.auth.signUp({email:mailOf(c.u),password:c.p});$("lNew").disabled=false;
+  if(error){$("lErr").textContent=/already/i.test(error.message)?"そのユーザー名はもう使われています。":"登録できませんでした："+error.message;return}
+  if(!data.session)$("lErr").textContent="登録はできましたが、ログインできませんでした。Supabaseで「Confirm email」をオフにしてください。"};
 
 async function enter(user){
   if(me?.id===user.id)return;me=user;

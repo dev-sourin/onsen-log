@@ -34,14 +34,13 @@ supabase/functions/ai/index.ts     AI用の関数（Edge Function）
    （キーはここにだけ入れます。チャットやGitHubには貼らないでください）
 3. **Edge Functions → Deploy a new function → Via Editor**。名前を `ai` にして、`supabase/functions/ai/index.ts` の全文を貼り付けて **Deploy**
 
-### 4. ログインメールの設定
-1. **Authentication → URL Configuration** の Site URL と Redirect URLs に、公開URL（例：`https://dev-sourin.github.io/onsen-log/`）を入れる
-2. **Authentication → Emails → Templates → Magic Link** の本文に、次の1行を足す（アプリにコードを入れてログインできるようにするため）
-   ```
-   <p>ログインコード：{{ .Token }}</p>
-   ```
-3. 友だちを招待する前に、**Authentication → Emails → SMTP Settings** でメール送信サービス（Brevo・Resend など）を設定する。
-   Supabase 標準のメール送信は、プロジェクトのメンバー宛てにしか届かず、回数もごく少ないためです。
+### 4. ログインの設定（メールは使いません）
+ログインは「ユーザー名＋パスワード」です。内部では `ユーザー名@users.onsen-log.app` という形のアドレスで登録しますが、メールは送りません。
+
+1. **Authentication → Sign In / Providers → Email** を開き、**Confirm email** をオフにして保存
+2. **Authentication → URL Configuration** の Site URL に公開URL（例：`https://dev-sourin.github.io/onsen-log/`）を入れる
+
+パスワードを忘れた人は自分では戻せません。管理者が **Authentication → Users** でその人を選び、パスワードを再設定してください。
 
 ### 5. config.js にキーを書く
 **Project Settings → API Keys** の Project URL と **publishable key** を `config.js` に書きます（ブラウザに置いてよい公開用の値です。secret key は書かないこと）。
