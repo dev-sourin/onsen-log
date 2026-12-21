@@ -168,6 +168,8 @@ function fill(o,src,force,note="srcNote"){
   $("sug").innerHTML="";$("sugF").innerHTML="";$(note).innerHTML=src;
 }
 const facO=r=>({n:r.onsen,f:r.facility,p:r.pref,c:r.code,s:r.springs,t:r.temp,ph:r.ph,sn:r.spring_name,src:r.source,ad:r.address,la:r.lat,lo:r.lng,an:r.analysis});
+// 主な温泉地の代表的な施設（名前だけ。泉質などはAI検索・分析書の読み取りで入れる）
+const FAC={KSZ:"西の河原露天風呂,大滝乃湯,御座之湯,白旗の湯,千代の湯,地蔵の湯",MNZ:"日進舘,万座高原ホテル,万座プリンスホテル",IKH:"石段の湯,伊香保露天風呂,岸権旅館,横手館",SMA:"積善館,四万たむら,河原の湯,上之湯",HSI:"長寿館",TKG:"汪泉閣",HKN:"天山湯治郷,箱根湯寮,弥次喜多の湯,箱根小涌園ユネッサン,富士屋ホテル",YGW:"こごめの湯,ままねの湯",ATM:"日航亭大湯",SZJ:"筥湯,新井旅館,あさば",KNG:"鬼怒川公園岩風呂,あさやホテル",NSU:"鹿の湯,雲海閣",YMT:"温泉寺,休暇村日光湯元",MTM:"増富の湯,不老閣",NZW:"大湯,麻釜,熊の手洗湯,河原湯,上寺湯",SBU:"九番湯 大湯,金具屋",GER:"白鷺の湯,幸乃湯,クアガーデン露天風呂,水明館",WKR:"総湯,加賀屋",YMN:"菊の湯",NBT:"夢元さぎり湯,第一滝本館,大湯沼川天然足湯",JZK:"豊平峡温泉",SKY:"酸ヶ湯温泉旅館（ヒバ千人風呂）",NYT:"鶴の湯温泉,黒湯温泉,孫六温泉,蟹場温泉,大釜温泉,妙乃湯,休暇村乳頭温泉郷",TMG:"玉川温泉,新玉川温泉",AKU:"佐勘,岩沼屋",NRK:"滝の湯,早稲田桟敷湯",GZN:"しろがね湯,能登屋旅館,藤屋",ZAO:"蔵王温泉大露天風呂,上湯,下湯,川原湯,新左衛門の湯",ARM:"金の湯,銀の湯,太閤の湯,陶泉 御所坊",KNS:"一の湯,御所の湯,まんだら湯,さとの湯,地蔵湯,柳湯,鴻の湯",SRH:"崎の湯,白良湯,牟婁の湯",YNM:"つぼ湯,湯の峰公衆浴場",MSA:"株湯,河原風呂,旅館大橋",DGO:"道後温泉本館,飛鳥乃湯泉,椿の湯",BPU:"竹瓦温泉,鉄輪むし湯,ひょうたん温泉,別府海浜砂湯,杉乃井ホテル",YFN:"下ん湯,玉の湯,亀の井別荘,山のホテル夢想園",NGY:"ラムネ温泉館,御前湯",URS:"シーボルトの湯,和多屋別荘",UNZ:"小地獄温泉館,雲仙観光ホテル",KRK:"新明館,山みず木,いこい旅館",IBS:"砂むし会館 砂楽,白水館,たまて箱温泉",KRS:"霧島ホテル,霧島新燃荘"};
 let sugT=0,sugQ="",sharedF=[];
 const sugRow=(r,i,k)=>`<button type="button" data-${k}="${i}"><span>${esc(r.facility||r.onsen)} <small>${esc(r.facility?r.onsen:r.pref)}</small></span><small>${esc((r.springs||[]).slice(0,2).join("・"))}<span class="tag">${r.origin==="scan"?"分析書":"みんな"}</span></small></button>`;
 const cleanQ=t=>t.replace(/[,()%*\\.:"']/g,"").trim();
@@ -190,11 +192,21 @@ function suggest(){
     if(sugQ!==key)return;shared=data||[];draw();
   },300);
 }
-// 施設の欄：打っている途中に、みんなの温泉データから施設を出す（温泉名が入っていればその温泉地の施設を優先）
+// 施設の欄：打っている途中に候補を出す。みんなの温泉データ（値つき）を先に、内蔵の代表的な施設をその後に
+function presetOf(q){const k=q.replace(/温泉郷?$/,"");if(!k)return null;return D.find(o=>o.n.replace(/温泉郷?$/,"")===k)||D.find(o=>k.includes(o.n.replace(/温泉郷?$/,""))||o.k===k)||null}
 function suggestFac(){
   clearTimeout(sugT);$("sug").innerHTML="";
-  const f=cleanQ($("fFac").value),q=cleanQ($("fName").value).replace(/温泉郷?$/,"");
+  const raw=$("fFac").value.trim(),f=cleanQ(raw),q=cleanQ($("fName").value).replace(/温泉郷?$/,"");
   if(!f&&!q){$("sugF").innerHTML="";return}
+  const pre=presetOf(q),names=pre&&FAC[pre.c]?FAC[pre.c].split(","):[];
+  const draw=()=>{
+    const have=new Set(sharedF.map(r=>r.facility));
+    const extra=names.filter(n=>!have.has(n)&&(!f||n.includes(f))).slice(0,8);
+    const same=(r)=>!q||(r.onsen||"").includes(q);
+    let out=sharedF.map((r,i)=>same(r)?sugRow(r,i,"g"):"").join("")+extra.map(n=>`<button type="button" data-p="${esc(n)}"><span>${esc(n)} <small>${esc(pre.n)}</small></span><small><span class="tag">よく行かれる</span></small></button>`).join("")+sharedF.map((r,i)=>same(r)?"":sugRow(r,i,"g")).join("");
+    $("sugF").innerHTML=out?`<div class="sug">${out}</div>`:(f?`<p class="note">「${esc(raw)}」はまだ誰も調べていません。下の「施設をAI検索で調べる」か「分析書を撮影して読む」で追加できます。</p>`:"");
+  };
+  sharedF=[];draw();
   const key="f|"+q+"|"+f;sugQ=key;
   sugT=setTimeout(async()=>{
     let req=sb.from("facilities").select("*").neq("facility","").limit(8);
@@ -204,9 +216,7 @@ function suggestFac(){
     if(sugQ!==key)return;
     let rows=data||[];
     if(q&&f)rows.sort((a,b)=>(b.onsen||"").includes(q)-(a.onsen||"").includes(q));
-    sharedF=rows.slice(0,6);
-    $("sugF").innerHTML=sharedF.length?`<div class="sug">${sharedF.map((r,i)=>sugRow(r,i,"g")).join("")}</div>`
-      :(f?`<p class="note">「${esc($("fFac").value.trim())}」はまだ誰も調べていません。下の「施設をAI検索で調べる」か「分析書を撮影して読む」で追加できます。</p>`:"");
+    sharedF=rows.slice(0,6);draw();
   },f?250:0);
 }
 function srcLinks(arr){return(Array.isArray(arr)?arr:[]).filter(x=>/^https:\/\//.test(x?.url||"")).slice(0,3).map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||x.url)}</a>`).join(" / ")}
@@ -400,7 +410,8 @@ $("sug").onclick=e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.f!=null){const r=shared[+b.dataset.f];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です。":"ほかの人が調べた結果です。",true);return}
   const o=D[+b.dataset.d];fill({...o,la:o.la,lo:o.lo},"温泉地としての代表的な泉質です。施設が決まったら「施設をAI検索で調べる」か「分析書を撮影して読む」で正確な値に置き換えられます。")};
 $("a_ions").onclick=e=>{if(e.target.id==="ionClr"){ions={};drawIons()}};
-$("sugF").onclick=e=>{const b=e.target.closest("[data-g]");if(!b)return;const r=sharedF[+b.dataset.g];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。",true)};
+$("sugF").onclick=e=>{const p=e.target.closest("[data-p]");if(p){$("fFac").value=p.dataset.p;$("sugF").innerHTML="";$("lookNote").textContent="「施設をAI検索で調べる」を押すと、この施設の泉質・pH・分析書の値が入ります。";return}
+  const b=e.target.closest("[data-g]");if(!b)return;const r=sharedF[+b.dataset.g];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。",true)};
 $("fSp").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;const k=b.dataset.sp;selSp.has(k)?selSp.delete(k):selSp.add(k);drawSp()};
 $("fRate").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;rate=+b.dataset.r===rate?0:+b.dataset.r;drawRate()};
 $("form").addEventListener("submit",save);
