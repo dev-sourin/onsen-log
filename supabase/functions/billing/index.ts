@@ -51,6 +51,12 @@ export async function stripe(path: string, body?: Record<string, unknown>, metho
   return j;
 }
 
+// 保存してあるお客さんIDが、今のキー（テスト／本番）の Stripe に本当にあるか
+async function validCustomer(id?: string | null) {
+  if (!id) return null;
+  try { const c = await stripe("customers/" + id); return c?.deleted ? null : id; } catch { return null; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
@@ -85,8 +91,9 @@ Deno.serve(async (req) => {
 
     // 支払いの管理（カードの変更・解約・領収書）
     if (mode === "portal") {
-      if (!prof?.stripe_customer_id) return json({ error: "まだ支払いの記録がありません" }, 400);
-      const s = await stripe("billing_portal/sessions", { customer: prof.stripe_customer_id, return_url: app + "?from=portal", locale: "ja" });
+      const cust = await validCustomer(prof?.stripe_customer_id);
+      if (!cust) return json({ error: "まだ支払いの記録がありません" }, 400);
+      const s = await stripe("billing_portal/sessions", { customer: cust, return_url: app + "?from=portal", locale: "ja" });
       return json({ url: s.url });
     }
 
@@ -94,9 +101,11 @@ Deno.serve(async (req) => {
       const item = input.item === "plus" ? "plus" : "pack";
       if (item === "plus" && isPlus) return json({ error: "already" }, 409);
       // Stripe 側のお客さん情報を1人1つ作って使い回す（支払い管理・解約に使う）
-      let customer = prof?.stripe_customer_id;
+      // テストのときのお客さん情報は本番では使えないので、Stripe に無ければ作り直す
+      let customer = await validCustomer(prof?.stripe_customer_id);
       if (!customer) {
-        const c = await stripe("customers", { email: user.email, metadata: { user_id: user.id } }, "POST", "customer-" + user.id);
+        const live = !env("STRIPE_SECRET_KEY").includes("_test_");
+        const c = await stripe("customers", { email: user.email, metadata: { user_id: user.id } }, "POST", "customer-" + user.id + (live ? "-live" : "-test"));
         customer = c.id;
         await db.from("profiles").update({ stripe_customer_id: customer }).eq("id", user.id);
       }
