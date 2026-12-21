@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220222";
+const APP_V="202612220226";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -1303,11 +1303,15 @@ async function copyText(t){
   if(ios?!safari:inApp){
     const ig=/Instagram/i.test(ua),fb=/FBAN|FBAV|FB_IAB/i.test(ua),app=ig?"Instagram":fb?"Facebook":/Line\//.test(ua)?"LINE":/Twitter/i.test(ua)?"X":/TikTok|musical_ly|Bytedance/i.test(ua)?"TikTok":"";
     const br=ios?"Safari":"Chrome";$("tsBr").textContent=br;
-    $("tsWhy").textContent=`${app?app+"の":"アプリの"}中のブラウザでは、Googleログインやホーム画面への追加がうまく動きません。`;
+    $("tsWhy").textContent=/CriOS|FxiOS|EdgiOS/.test(ua)?"このブラウザでは、ホーム画面への追加やGoogleログインがうまく動かないことがあります。":`${app?app+"の":"アプリの"}中のブラウザでは、Googleログインやホーム画面への追加がうまく動きません。`;
     $("tsUrl").value=url;
-    $("tsSteps").innerHTML=(ig||fb?[`右上の「…」を押して、<b>「外部ブラウザで開く」</b>を選ぶ`,`出てこないときは、上の<b>「URLをコピー」</b>を押して、${br}のアドレス欄に貼り付けて開く`]
-      :[`上の<b>「URLをコピー」</b>を押す`,`${br}を開いて、アドレス欄に貼り付けて開く`]).map(t=>`<li>${t}</li>`).join("");
-    $("toSafariBtn").href=ios?"x-safari-"+url:`intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+    $("tsSteps").innerHTML=(ig||fb?[`右上の「…」を押して、<b>「外部ブラウザで開く」</b>を選ぶ`,`それでも${br}にならないときは、<b>「URLをコピー」</b>を押して、${br}のアドレス欄に貼り付ける`]
+      :[`<b>「URLをコピー」</b>を押す`,`${br}を開いて、アドレス欄に貼り付ける`]).map(t=>`<li>${t}</li>`).join("");
+    $("tsGoL").textContent=`${br}で開く`;
+    const go=ios?"x-safari-"+url:`intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+    $("toSafariBtn").href=go;
+    // 最初の1回だけ、自動で${br}へ移ってみる（Chromeやインスタの多くで、そのまま${br}が開く）。だめなら案内の画面が残る
+    try{if(!sessionStorage.getItem("to-browser-tried")){sessionStorage.setItem("to-browser-tried","1");setTimeout(()=>{location.href=go},350)}}catch(e){}
     $("toSafari").hidden=false;$("tsSkip").onclick=()=>{$("toSafari").hidden=true};
     $("tsUrl").onclick=e=>e.target.select();
     $("copyUrl").onclick=async()=>{const ok=await copyText(url);const b=$("copyUrl");

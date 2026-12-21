@@ -569,3 +569,8 @@ body:not(.cs-simple) .det .g{border-top-color:color-mix(in srgb,var(--ink) 18%,t
 .ts-steps{text-align:left;margin:0 0 6px;padding-left:22px;font-size:15px;line-height:1.7;color:#cfe7e4}
 .ts-steps b{color:#fff}
 a.ts-sub{text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}
+.tosafari a.ts-go{min-height:64px;font-size:21px;margin:0 0 18px}
+.ts-or{display:flex;align-items:center;gap:10px;color:#9cc6c1;font-size:13px;margin:0 0 12px}
+.ts-or::before,.ts-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.2)}
+.ts-copy{min-height:52px;border-radius:14px;background:rgba(255,255,255,.14);color:#eef7f6;font-size:17px;font-weight:800;border:1px solid rgba(255,255,255,.25)}
+.ts-copy.ok{background:#2d9b6a;border-color:#2d9b6a}
