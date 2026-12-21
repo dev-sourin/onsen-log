@@ -212,7 +212,7 @@ async function lookup(){
   try{
     const r=await callAI({mode:"web",onsen:q,facility:fac});
     const x=r.result,src=srcLinks(x.sources);
-    fill(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):"Webで調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
+    fill(facO(x),(r.cached?(x.origin==="scan"?"ほかの人が読み取った分析書の値です（回数は使っていません）。":"ほかの人が調べた結果です（回数は使っていません）。"):"AI検索で調べました。浴槽ごとに源泉が違うことがあるので、掲示と照らしてください。")+(x.note?` ${esc(x.note)}`:"")+(src?`<br>出典：${src}`:""),!!fac,"lookNote");
     $("quotaNote").textContent=quotaText(r.quota);
   }catch(e){$("lookNote").textContent=aiErr(e)}
   btn.removeAttribute("aria-busy");
@@ -376,7 +376,7 @@ $("fX").onclick=()=>$("shForm").classList.remove("open");
 $("fName").addEventListener("input",suggest);$("fFac").addEventListener("input",suggest);
 $("sug").onclick=e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.f!=null){const r=shared[+b.dataset.f];fill(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です。":"ほかの人が調べた結果です。",true);return}
-  const o=D[+b.dataset.d];fill({...o,la:o.la,lo:o.lo},"温泉地としての代表的な泉質です。施設が決まったら「施設をWebで調べる」か「分析書を撮影して読む」で正確な値に置き換えられます。")};
+  const o=D[+b.dataset.d];fill({...o,la:o.la,lo:o.lo},"温泉地としての代表的な泉質です。施設が決まったら「施設をAI検索で調べる」か「分析書を撮影して読む」で正確な値に置き換えられます。")};
 $("a_ions").onclick=e=>{if(e.target.id==="ionClr"){ions={};drawIons()}};
 $("fSp").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;const k=b.dataset.sp;selSp.has(k)?selSp.delete(k):selSp.add(k);drawSp()};
 $("fRate").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;rate=+b.dataset.r===rate?0:+b.dataset.r;drawRate()};
