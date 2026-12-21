@@ -184,3 +184,11 @@ label.f{display:block;margin-top:12px;font-size:13px;font-weight:700;color:var(-
 html{min-height:calc(100% + env(safe-area-inset-top));background:var(--band)}
 body{min-height:calc(100vh + env(safe-area-inset-top))}
 .tab{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+
+/* 設定ボタンが湯気の飾りの下に隠れて押せない問題 */
+.hero svg.st{pointer-events:none}
+.top{position:relative;z-index:1}
+/* iPhoneで日付の入力欄が横にはみ出して都道府県と重なる問題 */
+input[type=date].in{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;text-align:left;display:block}
+input[type=date].in::-webkit-date-and-time-value{text-align:left}
+.r-date{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.75fr)}
