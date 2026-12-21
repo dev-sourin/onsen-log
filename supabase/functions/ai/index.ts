@@ -55,7 +55,16 @@ function clean(r: any) {
     temp: num(r.temp), ph: num(r.ph), source: str(r.source), address: str(r.address),
     lat: ok ? lat : null, lng: ok ? lng : null, note: str(r.note).slice(0, 80), analysis: cleanAna(r.analysis),
     sources: (Array.isArray(r.sources) ? r.sources : []).filter((x: any) => /^https:\/\//.test(x?.url || "")).slice(0, 3).map((x: any) => ({ title: str(x.title), url: str(x.url) })),
+    others: cleanOthers(r.others),
   };
+}
+// 同じ施設のほかの源泉（2本目以降）。値が何もないものは捨てる
+function cleanOthers(a: any) {
+  return (Array.isArray(a) ? a : []).slice(0, 8).map((o: any) => ({
+    source: str(o?.source), spring_name: str(o?.springName ?? o?.spring_name),
+    springs: (Array.isArray(o?.springs) ? o.springs : []).map(String).filter((s: string) => SP.includes(s)),
+    temp: num(o?.temp), ph: num(o?.ph), analysis: cleanAna(o?.analysis),
+  })).filter((o: any) => o.source || o.spring_name || o.temp || o.ph || o.springs.length);
 }
 
 async function callApi(body: any) {
@@ -84,27 +93,47 @@ async function structured(content: unknown, maxTokens = 2500) {
   return t.input;
 }
 
+const RESULT_TOOL = { name: "result", description: "調べた・読み取った結果を、指示された形式の項目で返す", input_schema: { type: "object", additionalProperties: true } };
+const hasValues = (j: any) => !!(j && (j.springName || (Array.isArray(j.springs) && j.springs.length) || j.temp || j.ph));
 async function claude(content: unknown, search: boolean) {
   if (!search) return await structured(content);
+  const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
   const messages: any[] = [{ role: "user", content }];
-  const body: any = { model: MODEL, max_tokens: 3000, messages, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }] };
+  const body: any = { model: MODEL, max_tokens: 3000, messages, tools };
   let d = await callApi(body);
+  const all: any[] = [...(d.content || [])];
   // Web検索が長いと途中で一旦止まる（pause_turn）ので、続きを頼む
   for (let i = 0; i < 3 && d.stop_reason === "pause_turn"; i++) {
     messages.push({ role: "assistant", content: d.content });
     d = await callApi({ ...body, messages });
+    all.push(...(d.content || []));
   }
-  const text = textOf(d);
-  const found = (d.content || []).filter((c: any) => c.type === "web_search_tool_result" && Array.isArray(c.content))
+  const found = all.filter((c: any) => c.type === "web_search_tool_result" && Array.isArray(c.content))
     .flatMap((c: any) => c.content).filter((x: any) => x?.url).slice(0, 3).map((x: any) => ({ title: x.title || "", url: x.url }));
   const withSources = (j: any) => ((!Array.isArray(j.sources) || !j.sources.length) && found.length ? { ...j, sources: found } : j);
-  try { return withSources(pickJson(text)); } catch { /* 下で形を整え直す */ }
-  // 調べた結果が文章や崩れたJSONで返ってきたら、検索なしで決まった形にまとめ直してもらう（安い）
-  return withSources(await structured(`次の調査メモの内容を、指定の形式の項目にまとめてください。メモに無い値は空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${text.slice(0, 6000)}`));
+  let j: any = null;
+  try { j = pickJson(textOf(d)); } catch { /* 下で答え直してもらう */ }
+  if (hasValues(j)) return withSources(j);
+  // 最後の答えに値が書かれていなくても、検索結果は同じ会話の中に残っている。
+  // それを見たうえで、決まった形式（result）で答え直してもらう
+  if (found.length) {
+    try {
+      const d2 = await callApi({
+        model: MODEL, max_tokens: 3000, tools: [...tools, RESULT_TOOL], tool_choice: { type: "tool", name: "result" },
+        messages: [...messages, { role: "assistant", content: d.content }, { role: "user", content:
+          "ここまでの検索結果に書かれている値を使って、最初の指示の形式で result に入れてください。検索結果に出てきた泉質名・源泉名・源泉温度・pH・分析書の値は省略せずに入れ、どこにも書かれていない項目だけを空にすること。源泉が複数あれば、主な1つを上の項目に、残りを others に全部入れること。" }],
+      });
+      const t = (d2.content || []).find((c: any) => c.type === "tool_use")?.input;
+      if (t && typeof t === "object") return withSources(t);
+    } catch { /* 下へ */ }
+  }
+  if (j) return withSources(j);
+  // それでもだめなら、最後の文章を決まった形にまとめ直してもらう（安い）
+  return withSources(await structured(`次の調査メモの内容を、指定の形式の項目にまとめてください。メモに無い値は空文字にすること。\n\n形式の指示:\n${typeof content === "string" ? content : ""}\n\n調査メモ:\n${textOf(d).slice(0, 6000)}`));
 }
 
 // 保存済みの施設データ（old）の空いている項目だけを、AIの結果（add）で埋める。埋めた項目名も返す
-const LABEL: Record<string, string> = { spring_name: "泉質名", springs: "泉質", temp: "源泉温度", ph: "pH", source: "源泉名", address: "住所", pref: "都道府県", code: "略号", lat: "位置" };
+const LABEL: Record<string, string> = { spring_name: "泉質名", springs: "泉質", temp: "源泉温度", ph: "pH", source: "源泉名", address: "住所", pref: "都道府県", code: "略号", lat: "位置", others: "ほかの源泉" };
 const blank = (v: unknown) => v == null || v === "" || (Array.isArray(v) && !v.length);
 export function fillBlanks(old: any, add: any) {
   const patch: Record<string, unknown> = {}, filled: string[] = [];
@@ -182,12 +211,12 @@ Deno.serve(async (req) => {
       }
       if (!canUse("web")) return json({ error: "limit", quota }, 429);
       const prompt = facility
-        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
+        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"others":[{"source":"2本目以降の源泉名","springName":"泉質名","springs":[],"temp":"源泉温度","ph":"pH"}],"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}この施設で使っている源泉が複数あるときは、主な1つを上の項目に、残りをすべて others に1つずつ入れること（1つだけなら others は空配列）。分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
         : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
       const r = clean(await claude(prompt, true));
       const found = facility ? !!(r.springs.length || r.spring_name || r.ph || r.temp) : !!(r.springs.length || r.temp || r.ph || r.pref || r.lat);
       const counted = await record("web", found);
-      const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, analysis: r.analysis, sources: r.sources, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
+      const row = { key, onsen: r.onsen || onsen, facility: r.facility || facility, pref: r.pref, code: r.code, spring_name: r.spring_name, springs: r.springs, temp: r.temp, ph: r.ph, source: r.source, address: r.address, lat: r.lat, lng: r.lng, analysis: r.analysis, sources: r.sources, others: r.others, origin: "web", created_by: user.id, updated_at: new Date().toISOString() };
       if (refresh) {
         // すでに入っている値は書き換えず、空いているところだけAIの結果で埋める
         const { patch, filled } = fillBlanks(hit, row);

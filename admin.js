@@ -147,6 +147,7 @@ function openFac(f) {
   $("e_springs").value = (f?.springs || []).join(",");
   $("e_analysis").value = JSON.stringify(f?.analysis || {}, null, 1);
   $("e_sources").value = JSON.stringify(f?.sources || [], null, 1);
+  $("e_others").value = JSON.stringify(f?.others || [], null, 1);
   $("eMeta").textContent = f ? `由来：${ORIGIN[f.origin] || f.origin}・更新 ${fmtDT(f.updated_at)}` : "";
   $("eErr").textContent = "";
   $("eDel").hidden = !f;
@@ -162,9 +163,9 @@ $("eSave").onclick = async () => {
   if (!row.facility) return ($("eErr").textContent = "施設名を入れてください");
   if (row.code) row.code = row.code.toUpperCase();
   row.springs = $("e_springs").value.split(/[,、，]/).map((s) => s.trim()).filter(Boolean);
-  try { row.analysis = JSON.parse($("e_analysis").value || "{}"); row.sources = JSON.parse($("e_sources").value || "[]"); }
+  try { row.analysis = JSON.parse($("e_analysis").value || "{}"); row.sources = JSON.parse($("e_sources").value || "[]"); row.others = JSON.parse($("e_others").value || "[]"); }
   catch { return ($("eErr").textContent = "JSONの形が正しくありません（詳しい値・出典）"); }
-  if (typeof row.analysis !== "object" || Array.isArray(row.analysis) || !Array.isArray(row.sources)) return ($("eErr").textContent = "詳しい値は {…}、出典は […] の形にしてください");
+  if (typeof row.analysis !== "object" || Array.isArray(row.analysis) || !Array.isArray(row.sources) || !Array.isArray(row.others)) return ($("eErr").textContent = "詳しい値は {…}、出典は […] の形にしてください");
   row.key = norm(row.onsen) + "|" + norm(row.facility);
   row.updated_at = new Date().toISOString();
   $("eSave").disabled = true;
