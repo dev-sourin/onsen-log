@@ -1,6 +1,8 @@
 // 湯めぐりログ（Web版）
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import * as CFG from "./config.js";
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
+const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 
 const PREFS="北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 埼玉 千葉 東京 神奈川 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 愛知 三重 滋賀 京都 大阪 兵庫 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄".split(" ");
 const SP=[["単純温泉","#7fc4e6"],["塩化物泉","#4f93d6"],["炭酸水素塩泉","#8fd3a6"],["硫酸塩泉","#bd9be3"],["二酸化炭素泉","#a9e3f0"],["含鉄泉","#d98a5b"],["酸性泉","#f07a66"],["含よう素泉","#c9a96b"],["硫黄泉","#f0d354"],["放射能泉","#9aa6f0"]];
@@ -362,9 +364,23 @@ $("sSave").onclick=async()=>{const n=$("sName").value.trim().slice(0,20);if(!n)r
 $("sOut").onclick=async()=>{await sb.auth.signOut();location.reload()};
 
 // ---- login（Google。予備としてユーザー名＋パスワード）
+// GOOGLE_CLIENT_ID があれば Google 純正のボタン（確認画面にSupabaseのアドレスが出ない）。なければ従来の方法
 $("lGoogle").onclick=async()=>{$("lErr").textContent="";
   const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
   if(error)$("lErr").textContent="Googleでログインできませんでした："+error.message};
+async function setupGoogleButton(){
+  if(!GOOGLE_CLIENT_ID)return;
+  const raw=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24))));
+  const hashed=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  await new Promise((res,rej)=>{const e=document.createElement("script");e.src="https://accounts.google.com/gsi/client";e.onload=res;e.onerror=rej;document.head.appendChild(e)});
+  google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,nonce:hashed,ux_mode:"popup",
+    callback:async r=>{$("lErr").textContent="";
+      const {error}=await sb.auth.signInWithIdToken({provider:"google",token:r.credential,nonce:raw});
+      if(error)$("lErr").textContent="Googleでログインできませんでした："+error.message}});
+  const box=$("gBtn");box.hidden=false;
+  google.accounts.id.renderButton(box,{type:"standard",theme:"filled_white",size:"large",shape:"pill",text:"signin_with",locale:"ja",width:Math.min(380,box.clientWidth||340)});
+  $("lGoogle").hidden=true;
+}
 const USER_RE=/^[a-z0-9_]{3,20}$/;
 const mailOf=u=>`${u}@users.onsen-log.app`;
 function creds(){const u=$("lUser").value.trim().toLowerCase(),p=$("lPass").value;
@@ -390,7 +406,7 @@ async function boot(){
   sb=createClient(SUPABASE_URL.trim(),SUPABASE_ANON_KEY.trim(),{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((ev,s)=>{if(s?.user)enter(s.user)});
   const {data:{session}}=await sb.auth.getSession();
-  if(session?.user)enter(session.user);else $("login").hidden=false;
+  if(session?.user)enter(session.user);else{$("login").hidden=false;setupGoogleButton().catch(()=>{})}
 }
 boot();
 

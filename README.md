@@ -43,7 +43,8 @@ supabase/functions/ai/index.ts     AI用の関数（Edge Function）
 3. **クライアント** → **クライアントを作成** → 種類は **ウェブ アプリケーション**
    - 承認済みのリダイレクト URI：`https://xpepdxbybcfvjxevsjzv.supabase.co/auth/v1/callback`
 4. 出てきた **クライアント ID** と **クライアント シークレット** を、Supabase の **Authentication → Sign In / Providers → Google** に入れて有効にする（シークレットはここにだけ入れる）
-5. Google側が「テスト中」のままだと、テストユーザーに登録した人しかログインできません。友だちに使ってもらうときは **公開（本番環境）** にする
+5. 確認画面に `xxxx.supabase.co` と出ないようにするには、同じクライアントの **承認済みの JavaScript 生成元** に `https://dev-sourin.github.io` を足し、クライアントIDを `config.js` の `GOOGLE_CLIENT_ID` に書く（Google純正のログインボタンに切り替わります）
+6. Google側が「テスト中」のままだと、テストユーザーに登録した人しかログインできません。友だちに使ってもらうときは **公開（本番環境）** にする
 
 **ユーザー名＋パスワード（予備）**
 - **Authentication → Sign In / Providers → Email** の **Confirm email** をオフ
