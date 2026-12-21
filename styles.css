@@ -500,3 +500,18 @@ body.hero-min .add{display:none}
 .mh small{margin-left:8px;color:var(--mut);font-weight:700;font-size:12px}
 .mdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
 #list .sh{font-size:13px;font-weight:800;color:var(--mut);margin:10px 2px 6px}
+/* カード上部の泉質の「お湯」 */
+.tk{position:relative}
+.liq{position:relative;display:block;height:30px;margin-bottom:-8px;overflow:hidden}
+.liq i{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 70%),var(--g);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 26' preserveAspectRatio='none'%3E%3Cpath d='M0 0H120V15C105 23 90 23 75 15S45 7 30 15 15 23 0 15Z'/%3E%3C/svg%3E") 0 0/120px 100% repeat-x;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 26' preserveAspectRatio='none'%3E%3Cpath d='M0 0H120V15C105 23 90 23 75 15S45 7 30 15 15 23 0 15Z'/%3E%3C/svg%3E") 0 0/120px 100% repeat-x;
+  animation:wave 7s linear infinite}
+.liq i:first-child{opacity:.6;filter:brightness(1.12) saturate(1.1);-webkit-mask-size:160px 100%;mask-size:160px 100%;animation-duration:11s;animation-direction:reverse;transform:translateY(3px)}
+.liq.none i{opacity:.35}
+@keyframes wave{to{-webkit-mask-position:120px 0;mask-position:120px 0}}
+.liq i:first-child{animation-name:wave2}
+@keyframes wave2{to{-webkit-mask-position:160px 0;mask-position:160px 0}}
+@media (prefers-reduced-motion:reduce){.liq i{animation:none}}
+:root[data-theme=dark] .liq i:first-child{opacity:.75}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .liq i:first-child{opacity:.75}}

@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220107";
+const APP_V="202612220147";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -326,9 +326,16 @@ async function loadCodes(names){
   }
   render();
 }
+// カード上部の「お湯」：泉質の色。泉質が2つ以上ならグラデーション
+function liquid(x){
+  const sp=[...new Set((x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])))].filter(k=>SC[k]);
+  const cs=sp.length?sp.map(k=>SC[k]):["#9fb8b6"];
+  const g=cs.length>1?`linear-gradient(90deg,${cs.map((c,i)=>`${c} ${Math.round(i/(cs.length-1)*100)}%`).join(",")})`:`linear-gradient(90deg,${cs[0]},color-mix(in srgb,${cs[0]} 60%,#fff))`;
+  return `<span class="liq${sp.length?"":" none"}" style="--g:${g}" aria-hidden="true"><i></i><i></i></span>`;
+}
 function card(x){
   const d=x.date.split("-"),own=x.ownerName&&(!who||who.id!==x.owner)?`<span class="own">${esc(x.ownerName)}</span>`:"";
-  return `<button class="tk" data-id="${esc(x.id)}"><div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}${likes[x.id]?.n?`<span class="lkc">♨${likes[x.id].n}</span>`:""}${x.others?.length?`<span class="own" style="background:var(--card2);color:var(--mut)">源泉${x.others.length+1}</span>`:""}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
+  return `<button class="tk" data-id="${esc(x.id)}">${liquid(x)}<div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}${likes[x.id]?.n?`<span class="lkc">♨${likes[x.id].n}</span>`:""}${x.others?.length?`<span class="own" style="background:var(--card2);color:var(--mut)">源泉${x.others.length+1}</span>`:""}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
   <div class="r2"><span>日付<b class="n">${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>入浴<b class="n">${x.min?esc(x.min)+"分":"—"}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span></div></button>`;
 }
 function heroMode(){document.body.classList.toggle("hero-min",tab==="fr"||(tab==="pass"&&pt!=="ana"))}
