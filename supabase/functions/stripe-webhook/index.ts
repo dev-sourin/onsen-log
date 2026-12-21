@@ -55,6 +55,12 @@ export async function handle(event: any, db: any) {
         if (o.payment_status !== "paid") return "not paid yet"; // コンビニ払いなどは、入金の通知（async_payment_succeeded）で反映
         const pt = Math.max(0, parseInt(o.metadata?.pt) || 0);
         if (!pt) return "no points";
+        // 決めた商品（ポイントパック）の支払いかを、Stripe の価格IDで確かめる
+        const pack = env("STRIPE_PRICE_PACK");
+        if (pack) {
+          const items = await stripe("checkout/sessions/" + o.id + "/line_items");
+          if (!items?.data?.some((li: any) => li.price?.id === pack)) return "not pack";
+        }
         // 同じ購入を2回足さない（ref に購入IDを入れ、データベース側でも1回だけに制限している）
         const { error } = await db.from("credits").insert({ user_id: uid, pt, reason: "purchase", ref: o.id });
         if (error && error.code !== "23505") throw new Error(error.message);
@@ -69,9 +75,12 @@ export async function handle(event: any, db: any) {
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
-    case "customer.subscription.deleted":
-      await applySub(o, db, o.metadata?.user_id);
+    case "customer.subscription.deleted": {
+      // 通知は順番が入れ替わって届くことがあるので、通知の中身ではなく Stripe から今の状態を取り直して反映する
+      const sub = o.id ? await stripe("subscriptions/" + o.id) : o;
+      await applySub(sub, db, sub.metadata?.user_id);
       return "sub";
+    }
   }
   return "ignored";
 }

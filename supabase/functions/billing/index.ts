@@ -37,10 +37,13 @@ function form(o: Record<string, unknown>, pre = "", out = new URLSearchParams())
   }
   return out;
 }
-export async function stripe(path: string, body?: Record<string, unknown>, method = body ? "POST" : "GET") {
+export async function stripe(path: string, body?: Record<string, unknown>, method = body ? "POST" : "GET", idem?: string) {
+  const headers: Record<string, string> = { Authorization: "Bearer " + env("STRIPE_SECRET_KEY"), "Content-Type": "application/x-www-form-urlencoded" };
+  // 同じ操作を2回送っても、Stripe 側で1回分にまとめてもらう（ボタンの連打や通信のやり直し対策）
+  if (idem) headers["Idempotency-Key"] = idem;
   const r = await fetch("https://api.stripe.com/v1/" + path, {
     method,
-    headers: { Authorization: "Bearer " + env("STRIPE_SECRET_KEY"), "Content-Type": "application/x-www-form-urlencoded" },
+    headers,
     body: body ? form(body) : undefined,
   });
   const j = await r.json();
@@ -93,7 +96,7 @@ Deno.serve(async (req) => {
       // Stripe 側のお客さん情報を1人1つ作って使い回す（支払い管理・解約に使う）
       let customer = prof?.stripe_customer_id;
       if (!customer) {
-        const c = await stripe("customers", { email: user.email, metadata: { user_id: user.id } });
+        const c = await stripe("customers", { email: user.email, metadata: { user_id: user.id } }, "POST", "customer-" + user.id);
         customer = c.id;
         await db.from("profiles").update({ stripe_customer_id: customer }).eq("id", user.id);
       }
