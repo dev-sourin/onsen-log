@@ -404,7 +404,7 @@ boot();
   if(/Line\//.test(ua)&&!/openExternalBrowser=1/.test(location.search)){location.replace(url+"?openExternalBrowser=1");return}
   const safari=/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Line\/|Instagram|FBAN|FBAV|Twitter|MicroMessenger/i.test(ua);
   if(!safari){
-    $("toSafariBtn").href="x-safari-"+url;$("toSafari").hidden=false;
+    $("toSafariBtn").href="x-safari-"+url;$("toSafari").hidden=false;$("tsSkip").onclick=()=>{$("toSafari").hidden=true};
     $("copyUrl").onclick=async()=>{try{await navigator.clipboard.writeText(url);toast("コピーしました。Safariに貼り付けて開いてください")}catch(e){toast(url)}};
     return;
   }

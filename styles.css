@@ -171,10 +171,14 @@ label.f{display:block;margin-top:12px;font-size:13px;font-weight:700;color:var(-
 .a2hs-card h2{font-size:21px;line-height:1.35;margin:12px 0 8px;font-weight:900}
 .a2hs-card ol{padding-left:1.3em;margin:8px 0}.a2hs-card li{margin:6px 0}
 .a2hs-card p{font-size:14px;color:var(--mut);margin:8px 0}
-.tosafari{background:#eef7f6;color:#121719;border-radius:18px;padding:16px;margin-bottom:22px}
-.tosafari p{color:#3b4649;margin:0 0 12px;font-size:14px}.tosafari p b{color:#121719;font-size:17px}
-.tosafari a.save{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:0}
-.tosafari .gear{color:#3b4649;width:100%}
+.tosafari{position:fixed;inset:0;z-index:40;background:var(--band);color:#eef7f6;display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));overflow-y:auto}
+.ts-in{width:100%;max-width:420px;text-align:center}
+.ts-ic{width:96px;height:96px;border-radius:22px;margin:0 auto 20px;display:block}
+.tosafari h2{font-size:40px;line-height:1.15;margin:0 0 16px;font-weight:900}
+.tosafari p{font-size:17px;color:#bfe0dc;margin:0 0 28px}
+.tosafari a.save{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:64px;font-size:21px;margin:0}
+.ts-sub{display:block;width:100%;color:#eef7f6;font-size:15px;font-weight:700;margin-top:12px;text-decoration:underline}
+.ts-skip{color:#9cc6c1;text-decoration:none;font-weight:500;margin-top:20px}
 
 /* iPhoneのホーム画面アプリで、上に灰色の帯・下のタブバーの下にすき間が出る問題の対策 */
 html{min-height:calc(100% + env(safe-area-inset-top));background:var(--band)}
