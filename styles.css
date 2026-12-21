@@ -30,7 +30,7 @@ main{max-width:640px;margin:0 auto;padding-bottom:calc(110px + env(safe-area-ins
 
 .view{padding:18px 14px 0}
 .view h2{font-size:20px;margin:6px 4px 12px;font-weight:900}
-.tk{display:block;width:100%;text-align:left;background:var(--card);border-radius:20px;margin-bottom:12px;overflow:hidden;box-shadow:0 1px 0 var(--line)}
+.tk{display:block;width:100%;padding:0;text-align:left;background:var(--card);border-radius:20px;margin-bottom:12px;overflow:hidden;box-shadow:0 1px 0 var(--line)}
 .tk .r1{display:flex;gap:14px;align-items:center;padding:14px 16px 10px}
 .code{font-size:34px;font-weight:800;line-height:1;width:84px;flex:none}
 .tk .nm{font-weight:900;font-size:18px;line-height:1.3}
@@ -528,19 +528,29 @@ body.cs-simple .liq{display:none}
 .lsrch{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .lsrch .in{flex:1;margin:0}
 .lsrch button{min-height:44px;padding:0 10px;font-weight:800;color:var(--mut);font-size:14px}
-/* 記録の詳細：上から見た湯面の波紋 */
+/* 記録の詳細：液体ガラス */
 .tkt{position:relative;overflow:hidden;isolation:isolate}
-.tkt>*:not(.rip){position:relative;z-index:1}
-.rip{position:absolute;right:-120px;top:-10px;width:340px;height:340px;z-index:0;pointer-events:none;opacity:.9}
-.rip svg{width:100%;height:100%;overflow:visible}
-.rip g circle{stroke-width:1.6;transform-origin:100px 100px;animation:rip 7s cubic-bezier(.2,.6,.3,1) infinite;opacity:0}
-.rip .drop{transform-origin:100px 100px;animation:drop 7s ease-in-out infinite;opacity:.8}
-@keyframes rip{0%{transform:scale(.06);opacity:0;stroke-width:3}12%{opacity:.95}100%{transform:scale(1);opacity:0;stroke-width:.6}}
-@keyframes drop{0%,100%{transform:scale(1)}8%{transform:scale(1.8)}20%{transform:scale(.8)}}
-@media (prefers-reduced-motion:reduce){
-  .rip g circle{animation:none;opacity:.6}
-  .rip g circle:nth-child(1){transform:scale(.25)}.rip g circle:nth-child(2){transform:scale(.5)}.rip g circle:nth-child(3){transform:scale(.75);opacity:.4}.rip g circle:nth-child(4){transform:scale(1);opacity:.2}
-  .rip .drop{animation:none}}
-body.cs-simple .rip{display:none}
+.tkt .tin{position:relative;z-index:2}
+.tkt .tdt{text-align:right;font-weight:700}
+.tkt .tsub{color:#bfe0dc;font-size:14px}
+.tkt .tst{margin-top:12px;color:var(--acc);font-size:20px}
+.det .g{grid-template-columns:repeat(4,minmax(0,1fr))}
+.det .g .lq{display:flex;align-items:center;gap:4px;font-size:15px;white-space:nowrap}
+.det .g .lq i{width:8px;height:8px;border-radius:50%;flex:none}
+.tkt .liq{position:relative;z-index:2;margin:-20px -20px 2px;height:30px}
+.gl{display:none}
+body:not(.cs-simple) .det .tkt{background:transparent;color:var(--ink);border:1px solid color-mix(in srgb,#fff 70%,transparent);box-shadow:0 14px 34px rgba(13,59,62,.16),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.25)}
+body:not(.cs-simple) .tkt .gl{display:block;position:absolute;inset:0;z-index:0;pointer-events:none}
+.gl i{position:absolute;inset:0;display:block}
+.gl .gb{inset:-30%;background:radial-gradient(circle at 22% 30%,var(--c1) 0,transparent 42%),radial-gradient(circle at 78% 26%,var(--c2) 0,transparent 40%),radial-gradient(circle at 55% 82%,var(--c3) 0,transparent 44%);filter:blur(28px);opacity:.75;animation:drift 24s ease-in-out infinite alternate}
+.gl .gf{background:color-mix(in srgb,var(--card) 58%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6)}
+.gl .gs{background:radial-gradient(circle at var(--mx,25%) var(--my,0%),rgba(255,255,255,.75),rgba(255,255,255,0) 42%),linear-gradient(125deg,rgba(255,255,255,.35),rgba(255,255,255,0) 35%,rgba(255,255,255,0) 70%,rgba(255,255,255,.18));mix-blend-mode:soft-light;transition:background-position .2s}
+@keyframes drift{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(6%,-4%) rotate(8deg)}}
+body:not(.cs-simple) .tkt .tsub,body:not(.cs-simple) .det .g small{color:var(--mut)}
+body:not(.cs-simple) .det .g{border-top-color:color-mix(in srgb,var(--ink) 18%,transparent)}
+:root[data-theme=dark] body:not(.cs-simple) .det .tkt{border-color:rgba(255,255,255,.14);box-shadow:0 14px 34px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.18)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body:not(.cs-simple) .det .tkt{border-color:rgba(255,255,255,.14);box-shadow:0 14px 34px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.18)}}
+@media (prefers-reduced-motion:reduce){.gl .gb{animation:none}}
+
 .tk .r2 .lq{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:14px}
 .tk .r2 .lq i{width:8px;height:8px;border-radius:50%;flex:none}

@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220201";
+const APP_V="202612220205";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -341,12 +341,10 @@ $("sCard").onclick=e=>{const b=e.target.closest("[data-cs]");if(!b)return;localS
 applyCS();
 // カード上部の「お湯」：泉質の色。泉質が2つ以上ならグラデーション
 const springColors=x=>{const sp=[...new Set((x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])))].filter(k=>SC[k]);return sp.length?sp.map(k=>SC[k]):null};
-// 記録を開いたときの「波紋」（上から見た湯面）。泉質の色、複数ならグラデーション
-function ripple(x){
-  const cs=springColors(x)||["#9fe3da"];
-  const stops=(cs.length>1?cs:[cs[0],cs[0]]).map((c,i,a)=>`<stop offset="${Math.round(i/(a.length-1)*100)}%" stop-color="${c}"/>`).join("");
-  const rings=[0,1,2,3].map(i=>`<circle cx="100" cy="100" r="96" style="animation-delay:-${i*1.75}s"/>`).join("");
-  return `<span class="rip" aria-hidden="true"><svg viewBox="0 0 200 200"><defs><linearGradient id="ripG" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient><radialGradient id="ripF"><stop offset="0%" stop-color="${cs[0]}" stop-opacity=".35"/><stop offset="70%" stop-color="${cs[cs.length-1]}" stop-opacity="0"/></radialGradient></defs><circle cx="100" cy="100" r="100" fill="url(#ripF)" stroke="none"/><g fill="none" stroke="url(#ripG)">${rings}</g><circle class="drop" cx="100" cy="100" r="5" fill="url(#ripG)" stroke="none"/></svg></span>`;
+// 記録の詳細の背景：泉質の色がにじむ「液体ガラス」（触ると光が動く）
+function glass(x){
+  const cs=springColors(x)||["#9fe3da","#7fc4e6"];const c=i=>cs[i%cs.length];
+  return `<span class="gl" aria-hidden="true" style="--c1:${c(0)};--c2:${c(1)};--c3:${c(2)}"><i class="gb"></i><i class="gf"></i><i class="gs"></i></span>`;
 }
 function liquid(x){
   const sp=[...new Set((x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])))].filter(k=>SC[k]);
@@ -364,7 +362,7 @@ function liqHtml(x){
 function card(x){
   const d=x.date.split("-"),own=x.ownerName&&(!who||who.id!==x.owner)?`<span class="own">${esc(x.ownerName)}</span>`:"";
   return `<button class="tk" data-id="${esc(x.id)}">${liquid(x)}<div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}${likes[x.id]?.n?`<span class="lkc">♨${likes[x.id].n}</span>`:""}${x.others?.length?`<span class="own" style="background:var(--card2);color:var(--mut)">源泉${x.others.length+1}</span>`:""}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
-  <div class="r2"><span>日付<b class="n">${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>液性<b class="lq">${liqHtml(x)}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span></div></button>`;
+  <div class="r2"><span>日付<b class="n">${d[0]}/${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>液性<b class="lq">${liqHtml(x)}</b></span></div></button>`;
 }
 function heroMode(){document.body.classList.toggle("hero-min",tab==="fr"||(tab==="pass"&&pt!=="ana"))}
 function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr"){loadFriends();if(ft==="tl")seenLikes()}heroMode();if(t==="pass")setPT(pt)}
@@ -667,10 +665,10 @@ function openDet(id,fromRank){
   const x=shown().find(v=>v.id===id)||(fAll||[]).find(v=>v.id===id)||visits.find(v=>v.id===id);if(!x)return;
   const ro=isDemo||!!x.owner;const d=x.date.split("-");
   $("det").innerHTML=`<div class="grab"></div><div class="hd">${fromRank&&lastRank?'<button id="dBack" class="back">‹ ランキング</button>':'<span style="width:60px"></span>'}<h2>入湯記録</h2><button id="dX">閉じる</button></div>
-  <div class="tkt">${ripple(x)}<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><span class="code n">${codeOf(x)}</span><span class="n" style="text-align:right;font-weight:700">${d[0]}<br>${+d[1]}月${+d[2]}日</span></div>
-  <div style="font-size:24px;font-weight:900;margin-top:6px">${esc(x.name)}</div><div style="color:#bfe0dc;font-size:14px">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}
-  <div class="g"><div><small>源泉温度</small><b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></div><div><small>pH</small><b class="n">${esc(x.ph||"—")}</b></div><div><small>入浴</small><b class="n">${x.min?esc(x.min)+"分":"—"}</b></div></div>
-  <div style="margin-top:12px;color:var(--acc);font-size:20px">${"★".repeat(+x.rate||0)}</div></div>
+  <div class="tkt" id="tkt">${glass(x)}${liquid(x)}<div class="tin"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><span class="code n">${codeOf(x)}</span><span class="n tdt">${d[0]}<br>${+d[1]}月${+d[2]}日</span></div>
+  <div style="font-size:24px;font-weight:900;margin-top:6px">${esc(x.name)}</div><div class="tsub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}
+  <div class="g"><div><small>源泉温度</small><b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></div><div><small>pH</small><b class="n">${esc(x.ph||"—")}</b></div><div><small>液性</small><b class="lq">${liqHtml(x)}</b></div><div><small>入浴</small><b class="n">${x.min?esc(x.min)+"分":"—"}</b></div></div>
+  <div class="tst">${"★".repeat(+x.rate||0)}</div></div></div>
   ${!guest()&&!String(x.id).startsWith("local-")?`<div class="dlk">${likeBtn(x.id)}<span data-lkn="${esc(x.id)}">${likeNames(x.id)||(x.owner?"":'<small class="lkn">フレンドが♨を付けると、ここに出ます</small>')}</span></div>`:""}
   ${x.spName||x.src||x.addr?`<div class="memo" style="white-space:normal">${x.spName?`<small style="color:var(--mut)">泉質名</small><br>${esc(x.spName)}<br>`:""}${x.src?`<small style="color:var(--mut)">源泉名</small><br>${esc(x.src)}<br>`:""}${x.addr?`<small style="color:var(--mut)">住所</small><br>${esc(x.addr)}`:""}</div>`:""}
   ${anaHtml(x.ana)}
@@ -678,6 +676,7 @@ function openDet(id,fromRank){
   ${x.lat!=null?`<p class="note"><a href="https://www.google.com/maps/search/?api=1&query=${+x.lat},${+x.lng}" target="_blank" rel="noopener">Googleマップで開く</a></p>`:""}
   ${x.memo?`<div class="memo">${esc(x.memo)}</div>`:""}
   ${ro?`<p class="note">${esc(x.ownerName||who?.name||"")}さんの記録です。メモは本人だけが見られます。</p>`:`<div class="act"><button id="dE">編集</button><button class="del" id="dD">削除</button></div>`}`;
+  const tk=$("tkt");if(tk&&!RM.matches){const mv=e=>{const r=tk.getBoundingClientRect();tk.style.setProperty("--mx",((e.clientX-r.left)/r.width*100).toFixed(1)+"%");tk.style.setProperty("--my",((e.clientY-r.top)/r.height*100).toFixed(1)+"%")};tk.addEventListener("pointermove",mv);tk.addEventListener("pointerdown",mv)}
   if(fromRank&&lastRank)$("dBack").onclick=()=>openRank(lastRank.k,lastRank.v);
   $("shDet").classList.add("open");
   $("dX").onclick=closeDet;
