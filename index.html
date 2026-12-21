@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612212005">
+<link rel="stylesheet" href="styles.css?v=202612212022">
 </head>
 <body>
 <div class="login" id="login" hidden><div class="box">
@@ -123,7 +123,7 @@
 <div class="row r-date">
 <label class="f">日付<input class="in n" type="date" id="fDate" required></label>
 <label class="f">都道府県<input class="in" id="fPref" list="prefs"></label>
-<label class="f">コード<input class="in n" id="fCode" maxlength="3" placeholder="略号" style="text-transform:uppercase"></label>
+<label class="f">略号<input class="in n" id="fCode" maxlength="3" placeholder="自動" readonly tabindex="-1" title="温泉地ごとに自動で決まります"></label>
 </div>
 <label class="f">施設・宿・共同浴場<input class="in" id="fFac" placeholder="例：西の河原露天風呂" autocomplete="off"></label>
 <div id="sugF"></div>
@@ -183,6 +183,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612212005"></script>
+<script type="module" src="app.js?v=202612212022"></script>
 </body>
 </html>

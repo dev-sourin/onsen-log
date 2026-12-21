@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212005";
+const APP_V="202612212022";
 (async()=>{try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||sessionStorage.getItem("v-tried")===v)return;
@@ -89,7 +89,7 @@ function gStore(){try{localStorage.setItem(GKEY,JSON.stringify(visits))}catch(e)
 const gid=()=>"local-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
 function enterGuest(){
   $("login").hidden=true;$("app").hidden=false;
-  visits=gLoad();render();guestUI();
+  visits=gLoad();render();guestUI();loadCodes(visits.map(x=>x.name));
   setupGoogleButton().catch(()=>{});
 }
 function guestUI(){$("gBar").hidden=!(guest()&&visits.length)}
@@ -113,7 +113,7 @@ async function migrateGuest(){
 async function loadVisits(){
   const {data,error}=await sb.from("visits").select("*").order("date",{ascending:false});
   if(error){toast("記録を読み込めませんでした");return}
-  visits=data.map(fromRow);render();
+  visits=data.map(fromRow);render();loadCodes(visits.map(x=>x.name));
 }
 
 function shown(){isDemo=!!who;return (who?fv:visits).slice().sort((a,b)=>b.date.localeCompare(a.date))}
@@ -208,7 +208,26 @@ function drawPass(v,s,all){
   $("pass").onclick=e=>{const b=e.target.closest(".rb[data-id]");if(b)openDet(b.dataset.id)};
 }
 function chips(sp){return `<div class="chips">${(sp||[]).map(k=>`<span class="chip" style="background:${SC[k]||"#ccc"}">${esc(k)}</span>`).join("")}</div>`}
-function codeOf(x){return esc(x.code||x.name.slice(0,2))}
+// ---- 温泉地の3文字略号：みんなで共有する台帳（onsen_codes）の値をいつも使う
+const nkey=s=>(s||"").normalize("NFKC").replace(/\s+/g,"").replace(/温泉郷?$/,"").toLowerCase();
+const codes={},askedCodes=new Set();
+D.forEach(d=>{if(d[3])codes[nkey(d[0])]=d[3]});  // 最初から入っている43の温泉地（台帳と同じ）
+function codeOf(x){return esc(codes[nkey(x.name)]||x.code||x.name.slice(0,2))}
+async function loadCodes(names){
+  if(!sb)return;
+  const keys=[...new Set(names.filter(Boolean).map(nkey))].filter(k=>k&&!codes[k]);
+  for(let i=0;i<keys.length;i+=100){
+    const {data}=await sb.from("onsen_codes").select("key,code").in("key",keys.slice(i,i+100));
+    (data||[]).forEach(r=>codes[r.key]=r.code);
+  }
+  // 台帳にまだない温泉地は、AI関数に作ってもらう（ログイン中だけ。ポイントは使わない）
+  if(!guest()){
+    const miss=[...new Set(names.filter(n=>n&&!codes[nkey(n)]&&!askedCodes.has(nkey(n))))].slice(0,30);
+    if(miss.length){miss.forEach(n=>askedCodes.add(nkey(n)));
+      try{const r=await callFn("ai",{mode:"codes",names:miss});Object.assign(codes,r?.codes||{})}catch(e){}}
+  }
+  render();
+}
 function card(x){
   const d=x.date.split("-"),own=x.ownerName&&(!who||who.id!==x.owner)?`<span class="own">${esc(x.ownerName)}</span>`:"";
   return `<button class="tk" data-id="${esc(x.id)}"><div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}${x.others?.length?`<span class="own" style="background:var(--card2);color:var(--mut)">源泉${x.others.length+1}</span>`:""}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
@@ -477,7 +496,7 @@ async function scan(file){
 }
 async function save(e){
   e.preventDefault();
-  const x={date:$("fDate").value,name:$("fName").value.trim(),pref:$("fPref").value.trim(),code:$("fCode").value.trim().toUpperCase(),fac:$("fFac").value.trim(),sp:[...selSp],temp:$("fTemp").value.trim(),ph:$("fPh").value.trim(),min:$("fMin").value.trim(),rate,memo:$("fMemo").value.trim(),spName:$("fSpName").value.trim(),src:$("fSrc").value.trim(),addr:$("fAddr").value.trim(),lat:geo?geo.lat:null,lng:geo?geo.lng:null,ana:getAna()};
+  const x={date:$("fDate").value,name:$("fName").value.trim(),pref:$("fPref").value.trim(),code:codes[nkey($("fName").value)]||$("fCode").value.trim().toUpperCase(),fac:$("fFac").value.trim(),sp:[...selSp],temp:$("fTemp").value.trim(),ph:$("fPh").value.trim(),min:$("fMin").value.trim(),rate,memo:$("fMemo").value.trim(),spName:$("fSpName").value.trim(),src:$("fSrc").value.trim(),addr:$("fAddr").value.trim(),lat:geo?geo.lat:null,lng:geo?geo.lng:null,ana:getAna()};
   if(!x.name||!x.date)return;
   readCur();const m0=srcs[0]||{};
   Object.assign(x,{temp:m0.temp||"",ph:m0.ph||"",spName:m0.spName||"",src:m0.src||"",ana:m0.ana||{},
@@ -497,7 +516,7 @@ async function save(e){
   if(error){toast("保存できませんでした："+error.message);return}
   const v=fromRow(data),i=visits.findIndex(y=>y.id===v.id);if(i>=0)visits[i]=v;else visits.push(v);
   $("shForm").classList.remove("open");$("form").reset();
-  if(year!=="all"&&!v.date.startsWith(year))year="all";render();toast("保存しました");
+  if(year!=="all"&&!v.date.startsWith(year))year="all";render();toast("保存しました");loadCodes([v.name]);
 }
 async function del(id){
   if(guest()){visits=visits.filter(v=>v.id!==id);gStore();closeDet();render();guestUI();return}
@@ -537,7 +556,7 @@ async function loadAllFriendVisits(force){
   if(guest())return[];
   if(fAll&&!force)return fAll;
   const {data,error}=await sb.rpc("friend_visits",{fid:null});
-  fAll=error?[]:(data||[]).map(fromF);return fAll;
+  fAll=error?[]:(data||[]).map(fromF);loadCodes(fAll.map(x=>x.name));return fAll;
 }
 // ヒーローの「誰の記録を見るか」
 function drawWho(){
@@ -553,7 +572,7 @@ async function setWho(id){
   const {data,error}=await sb.rpc("friend_visits",{fid:id});
   if(who?.id!==id)return;
   if(error){toast("読み込めませんでした");return}
-  fv=(data||[]).map(fromF);render();
+  fv=(data||[]).map(fromF);render();loadCodes(fv.map(x=>x.name));
 }
 $("who").onclick=e=>{const b=e.target.closest("[data-w]");if(b)setWho(b.dataset.w||null)};
 async function loadFriends(){
@@ -745,7 +764,7 @@ $("tLog").onclick=()=>setTab("log");$("tMap").onclick=()=>setTab("map");$("tFr")
 $("tAdd").onclick=()=>openForm();$("tSet").onclick=openSet;
 $("webBtn2").onclick=lookup;$("fScan").onchange=e=>scan(e.target.files[0]);
 $("fX").onclick=()=>$("shForm").classList.remove("open");
-$("fName").addEventListener("input",suggest);$("fFac").addEventListener("input",suggestFac);$("fFac").addEventListener("focus",()=>{if(!$("fFac").value.trim()&&$("fName").value.trim())suggestFac()});
+$("fName").addEventListener("input",suggest);$("fName").addEventListener("input",()=>{$("fCode").value=codes[nkey($("fName").value)]||""});$("fFac").addEventListener("input",suggestFac);$("fFac").addEventListener("focus",()=>{if(!$("fFac").value.trim()&&$("fName").value.trim())suggestFac()});
 $("sug").onclick=e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.f!=null){const r=shared[+b.dataset.f];offerMore(r);applyAI(facO(r),r.origin==="scan"?"ほかの人が読み取った分析書の値です。":"ほかの人が調べた結果です。",true);return}
   const o=D[+b.dataset.d];fill({...o,la:o.la,lo:o.lo},"温泉地としての代表的な泉質です。施設が決まったら「施設をAI検索で調べる」か「分析書を撮影して読む」で正確な値に置き換えられます。")};

@@ -50,7 +50,8 @@ function clean(r: any) {
   const ok = isFinite(lat) && isFinite(lng) && !(lat === 35.123 && lng === 139.123) && lat > 20 && lat < 46 && lng > 122 && lng < 154;
   return {
     onsen: str(r.name), facility: str(r.facility), pref: str(r.pref).replace(/[県府都]$/, ""),
-    code: str(r.code).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3),
+    code: "",  // 略号はAIに決めさせず、台帳（onsen_codes）から付ける
+    yomi: str(r.yomi),
     spring_name: str(r.springName), springs: (Array.isArray(r.springs) ? r.springs : []).map(String).filter((s: string) => SP.includes(s)),
     temp: num(r.temp), ph: num(r.ph), source: str(r.source), address: str(r.address),
     lat: ok ? lat : null, lng: ok ? lng : null, note: str(r.note).slice(0, 80), analysis: cleanAna(r.analysis),
@@ -95,6 +96,75 @@ async function structured(content: unknown, maxTokens = 2500) {
 
 const RESULT_TOOL = { name: "result", description: "調べた・読み取った結果を、指示された形式の項目で返す", input_schema: { type: "object", additionalProperties: true } };
 const hasValues = (j: any) => !!(j && (j.springName || (Array.isArray(j.springs) && j.springs.length) || j.temp || j.ph));
+// ---- 温泉地の3文字略号（みんなで共有する台帳 onsen_codes に、1温泉地1つで保存）
+// よみ（ひらがな）→ ローマ字 → 候補を順に試して、まだ使われていない最初の3文字にする
+const KANA: Record<string, string> = { "きゃ":"kya","きゅ":"kyu","きょ":"kyo","しゃ":"sha","しゅ":"shu","しょ":"sho","ちゃ":"cha","ちゅ":"chu","ちょ":"cho","にゃ":"nya","にゅ":"nyu","にょ":"nyo","ひゃ":"hya","ひゅ":"hyu","ひょ":"hyo","みゃ":"mya","みゅ":"myu","みょ":"myo","りゃ":"rya","りゅ":"ryu","りょ":"ryo","ぎゃ":"gya","ぎゅ":"gyu","ぎょ":"gyo","じゃ":"ja","じゅ":"ju","じょ":"jo","びゃ":"bya","びゅ":"byu","びょ":"byo","ぴゃ":"pya","ぴゅ":"pyu","ぴょ":"pyo",
+  "あ":"a","い":"i","う":"u","え":"e","お":"o","か":"ka","き":"ki","く":"ku","け":"ke","こ":"ko","さ":"sa","し":"shi","す":"su","せ":"se","そ":"so","た":"ta","ち":"chi","つ":"tsu","て":"te","と":"to","な":"na","に":"ni","ぬ":"nu","ね":"ne","の":"no","は":"ha","ひ":"hi","ふ":"fu","へ":"he","ほ":"ho","ま":"ma","み":"mi","む":"mu","め":"me","も":"mo","や":"ya","ゆ":"yu","よ":"yo","ら":"ra","り":"ri","る":"ru","れ":"re","ろ":"ro","わ":"wa","を":"o","ん":"n",
+  "が":"ga","ぎ":"gi","ぐ":"gu","げ":"ge","ご":"go","ざ":"za","じ":"ji","ず":"zu","ぜ":"ze","ぞ":"zo","だ":"da","ぢ":"ji","づ":"zu","で":"de","ど":"do","ば":"ba","び":"bi","ぶ":"bu","べ":"be","ぼ":"bo","ぱ":"pa","ぴ":"pi","ぷ":"pu","ぺ":"pe","ぽ":"po","ぁ":"a","ぃ":"i","ぅ":"u","ぇ":"e","ぉ":"o","ゔ":"vu" };
+// よみを拍（モーラ）ごとのローマ字に分ける。「おんせん」「おんせんきょう」は外す
+function morae(yomi: string): string[] {
+  let s = (yomi || "").normalize("NFKC").replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[^ぁ-ゔー]/g, "");
+  s = s.replace(/(おんせんきょう|おんせんごう|おんせん)$/, "");
+  const out: string[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const two = s.slice(i, i + 2);
+    if (KANA[two]) { out.push(KANA[two]); i++; continue; }
+    const c = s[i];
+    if (c === "っ" || c === "ー") continue;
+    if (KANA[c]) out.push(KANA[c]);
+  }
+  return out;
+}
+// 候補：拍の頭の文字を優先して並べ、だめならローマ字の文字の組み合わせ、最後はA〜Zの組み合わせ
+function codeCandidates(yomi: string): string[] {
+  const m = morae(yomi);
+  if (!m.length) return [];
+  // 「ん」と、母音だけの拍（のばす音など）は頭文字に使わない（1拍目は使う）
+  const core = m.filter((x, i) => i === 0 || (x !== "n" && !/^[aiueo]$/.test(x)));
+  const heads = core.map((x) => x[0].toUpperCase());
+  const letters = m.join("").toUpperCase().split("");
+  const out: string[] = [], add = (c: string) => { if (/^[A-Z]{3}$/.test(c) && !out.includes(c)) out.push(c); };
+  const n = heads.length;
+  if (n === 2) { add(heads[0] + heads[1] + core[1].slice(-1).toUpperCase()); add(heads[0] + core[0].slice(-1).toUpperCase() + heads[1]); }
+  if (n >= 3) { add(heads[0] + heads[1] + heads[2]); add(heads[0] + heads[1] + heads[n - 1]); add(heads[0] + heads[n - 2] + heads[n - 1]);
+    for (let i = 1; i < n; i++) for (let j = i + 1; j < n; j++) add(heads[0] + heads[i] + heads[j]); }
+  for (let i = 1; i < letters.length; i++) for (let j = i + 1; j < letters.length; j++) add(letters[0] + letters[i] + letters[j]);
+  for (const a of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") for (const b of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") add(letters[0] + a + b);
+  return out;
+}
+
+// 温泉地名の一覧に略号を付ける。台帳にあればそれを、なければよみから作って台帳に足す
+async function assignCodes(db: any, items: { name: string; yomi?: string }[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const list = items.filter((x) => x.name && norm(x.name)).slice(0, 30);
+  if (!list.length) return out;
+  const keys = [...new Set(list.map((x) => norm(x.name)))];
+  const { data: have } = await db.from("onsen_codes").select("key,code").in("key", keys);
+  (have || []).forEach((r: any) => (out[r.key] = r.code));
+  const miss = list.filter((x, i, a) => !out[norm(x.name)] && a.findIndex((y) => norm(y.name) === norm(x.name)) === i);
+  if (!miss.length) return out;
+  // よみがわからないものは、まとめて1回だけAIに聞く（検索なし・安い。ポイントは使わない）
+  const noY = miss.filter((x) => !x.yomi || !/[ぁ-ゔァ-ヶ]/.test(x.yomi));
+  if (noY.length) {
+    try {
+      const j = await structured(`次の日本の温泉地名の読みを、ひらがなで答えてください。JSONだけを返すこと。形式: {"readings":[{"name":"温泉地名","yomi":"ひらがな"}]}\n${noY.map((x) => x.name).join("\n")}`, 800);
+      for (const r of j?.readings || []) { const t = noY.find((x) => x.name === r?.name); if (t) t.yomi = String(r.yomi || ""); }
+    } catch { /* よみが取れなければ、その温泉地は今回は付けない */ }
+  }
+  for (const x of miss) {
+    const key = norm(x.name);
+    for (const c of codeCandidates(x.yomi || "").slice(0, 400)) {
+      const { error } = await db.from("onsen_codes").insert({ key, name: x.name, yomi: x.yomi || null, code: c });
+      if (!error) { out[key] = c; break; }
+      if (error.code !== "23505") break;
+      // 同じ温泉地が同時に登録された場合はそれを使う。略号がかぶった場合は次の候補へ
+      const { data: now } = await db.from("onsen_codes").select("code").eq("key", key).maybeSingle();
+      if (now?.code) { out[key] = now.code; break; }
+    }
+  }
+  return out;
+}
+
 // 1回の呼び出しごとの記録：どこで値が取れなかったか（管理者の画面にだけ出す）と、途中経過を画面に送る関数
 type Ctx = { trace: string[]; step: (k: string, text: string) => void };
 const noCtx = (): Ctx => ({ trace: [], step: () => {} });
@@ -252,6 +322,12 @@ async function handle(req: Request, input: any, ctx: Ctx): Promise<Response> {
     };
     if (mode === "quota") return json({ quota });
 
+    // 温泉地の略号を付ける（ポイントは使わない）
+    if (mode === "codes") {
+      const names = (Array.isArray(input.names) ? input.names : []).map((x: unknown) => str(x)).filter(Boolean).slice(0, 30);
+      return json({ codes: await assignCodes(db, names.map((name: string) => ({ name }))) });
+    }
+
     if (mode === "web") {
       if (!onsen && !facility) return json({ error: "温泉名か施設名を入れてください" }, 400);
       const key = norm(onsen) + "|" + norm(facility);
@@ -265,9 +341,11 @@ async function handle(req: Request, input: any, ctx: Ctx): Promise<Response> {
       }
       if (!canUse("web")) return json({ error: "limit", quota }, 429);
       const prompt = facility
-        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","code":"温泉地の英大文字3文字の略号","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"others":[{"source":"2本目以降の源泉名","springName":"泉質名","springs":[],"temp":"源泉温度","ph":"pH"}],"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}この施設で使っている源泉が複数あるときは、主な1つを上の項目に、残りをすべて others に1つずつ入れること（1つだけなら others は空配列）。分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
-        : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","code":"英大文字3文字の略号","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
+        ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","yomi":"温泉地名のよみ（ひらがな）","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"others":[{"source":"2本目以降の源泉名","springName":"泉質名","springs":[],"temp":"源泉温度","ph":"pH"}],"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}この施設で使っている源泉が複数あるときは、主な1つを上の項目に、残りをすべて others に1つずつ入れること（1つだけなら others は空配列）。分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
+        : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","yomi":"温泉地名のよみ（ひらがな）","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
       const r = clean(await claude(prompt, true, ctx, facility ? `${facility}${onsen ? "（" + onsen + "）" : ""}` : onsen));
+      const oname = r.onsen || onsen;
+      if (oname) { try { r.code = (await assignCodes(db, [{ name: oname, yomi: r.yomi }]))[norm(oname)] || ""; } catch { /* 略号が付かなくても続ける */ } }
       const found = facility ? !!(r.springs.length || r.spring_name || r.ph || r.temp) : !!(r.springs.length || r.temp || r.ph || r.pref || r.lat);
       const counted = await record("web", found);
       if (found) ctx.step("save", "みんなのデータに保存しています");
@@ -312,7 +390,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const input = await req.json().catch(() => ({}));
-  const ctx: Ctx = { trace: ["関数の版 2026-12-21e"], step: () => {} };
+  const ctx: Ctx = { trace: ["関数の版 2026-12-21f"], step: () => {} };
   if (!input.stream) return await handle(req, input, ctx);
   // stream: 途中経過を1行ずつ送り、最後に結果（final）を送る
   const enc = new TextEncoder();
