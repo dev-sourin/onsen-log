@@ -542,3 +542,5 @@ body.cs-simple .liq{display:none}
   .rip g circle:nth-child(1){transform:scale(.25)}.rip g circle:nth-child(2){transform:scale(.5)}.rip g circle:nth-child(3){transform:scale(.75);opacity:.4}.rip g circle:nth-child(4){transform:scale(1);opacity:.2}
   .rip .drop{animation:none}}
 body.cs-simple .rip{display:none}
+.tk .r2 .lq{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:14px}
+.tk .r2 .lq i{width:8px;height:8px;border-radius:50%;flex:none}

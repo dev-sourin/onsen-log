@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220158";
+const APP_V="202612220201";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -354,10 +354,17 @@ function liquid(x){
   const g=cs.length>1?`linear-gradient(90deg,${cs.map((c,i)=>`${c} ${Math.round(i/(cs.length-1)*100)}%`).join(",")})`:`linear-gradient(90deg,${cs[0]},color-mix(in srgb,${cs[0]} 60%,#fff))`;
   return `<span class="liq${sp.length?"":" none"}" style="--g:${g}" aria-hidden="true"><i></i><i></i></span>`;
 }
+// 液性：pHから決める（なければ分析書の「液性」）
+function liqHtml(x){
+  const ph=phOf(x,false);let t=liquidOf(ph);
+  if(!t){const a=String(x.ana?.liquid||"").replace(/性.*$/,"性");t=["酸性","弱酸性","中性","弱アルカリ性","アルカリ性"].find(k=>a===k)||""}
+  if(!t)return"—";const c=PHC.find(r=>r[0]===t)?.[3]||"#999";
+  return `<i style="background:${c}"></i>${t}`;
+}
 function card(x){
   const d=x.date.split("-"),own=x.ownerName&&(!who||who.id!==x.owner)?`<span class="own">${esc(x.ownerName)}</span>`:"";
   return `<button class="tk" data-id="${esc(x.id)}">${liquid(x)}<div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}${likes[x.id]?.n?`<span class="lkc">♨${likes[x.id].n}</span>`:""}${x.others?.length?`<span class="own" style="background:var(--card2);color:var(--mut)">源泉${x.others.length+1}</span>`:""}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
-  <div class="r2"><span>日付<b class="n">${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>入浴<b class="n">${x.min?esc(x.min)+"分":"—"}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span></div></button>`;
+  <div class="r2"><span>日付<b class="n">${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>液性<b class="lq">${liqHtml(x)}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span></div></button>`;
 }
 function heroMode(){document.body.classList.toggle("hero-min",tab==="fr"||(tab==="pass"&&pt!=="ana"))}
 function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr"){loadFriends();if(ft==="tl")seenLikes()}heroMode();if(t==="pass")setPT(pt)}
