@@ -175,3 +175,8 @@ label.f{display:block;margin-top:12px;font-size:13px;font-weight:700;color:var(-
 .tosafari p{color:#3b4649;margin:0 0 12px;font-size:14px}.tosafari p b{color:#121719;font-size:17px}
 .tosafari a.save{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:0}
 .tosafari .gear{color:#3b4649;width:100%}
+
+/* iPhoneのホーム画面アプリで、上に灰色の帯・下のタブバーの下にすき間が出る問題の対策 */
+html{min-height:calc(100% + env(safe-area-inset-top));background:var(--band)}
+body{min-height:calc(100vh + env(safe-area-inset-top))}
+.tab{padding-bottom:max(8px,env(safe-area-inset-bottom))}
