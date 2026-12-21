@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
     const input = await req.json().catch(() => ({}));
     const mode = String(input.mode || "");
     const enabled = !!(env("STRIPE_SECRET_KEY") && env("STRIPE_PRICE_PACK") && env("STRIPE_PRICE_PLUS"));
-    const { data: prof } = await db.from("profiles").select("plan,plan_status,plan_until,stripe_customer_id").eq("id", user.id).maybeSingle();
+    const { data: prof } = await db.from("profiles").select("plan,plan_status,plan_until,stripe_customer_id,is_admin").eq("id", user.id).maybeSingle();
     const pack = { pt: envN("PACK_PT", 80) };
     const plusLim = { pt: envN("PLUS_PT", 200) };
     const cost = { web: Math.max(1, envN("WEB_PT", 3)), scan: Math.max(1, envN("SCAN_PT", 1)) };
@@ -97,6 +97,9 @@ Deno.serve(async (req) => {
       return json({ url: s.url });
     }
 
+    // テスト用のキーのあいだは、テスト用カードでポイントを増やせてしまうので、管理者だけが購入できる
+    const testKey = env("STRIPE_SECRET_KEY").includes("_test_");
+    if (mode === "checkout" && testKey && !prof?.is_admin) return json({ error: "test_only" }, 403);
     if (mode === "checkout") {
       const item = input.item === "plus" ? "plus" : "pack";
       if (item === "plus" && isPlus) return json({ error: "already" }, 409);

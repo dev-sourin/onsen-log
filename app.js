@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612212226";
+const APP_V="202612212251";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -828,9 +828,12 @@ async function loadQuota(){
     $("ptNote").textContent=`Web検索は1回${q.cost.web}pt、分析書の読み取りは1回${q.cost.scan}ptです。`;
   }catch(e){$("quota").innerHTML='<p class="note">ポイントを読み込めませんでした</p>'}
 }
+// 試験運用中（テスト用のキー）は、管理者だけが購入できる
+const canBuy=()=>!!billInfo?.enabled&&(!billInfo.test||!!profile?.is_admin);
 // いまのプラン
 function drawPlan(){
-  const b=billInfo,q=quotaInfo,plus=(b?.plan||q?.plan)==="plus";
+  const b0=billInfo,q=quotaInfo,plus=(b0?.plan||q?.plan)==="plus";
+  const b=b0&&{...b0,enabled:canBuy()};
   $("planCard").className="plan"+(plus?" plus":"");
   $("planCard").innerHTML=`<small>いまのプラン</small><b>${plus?"plusプラン":"無料プラン"}</b><span>毎月 ${q?.limit??(plus?200:30)}pt${plus&&b?.plan_until&&b?.plan_status!=="canceling"?`・次の更新 ${new Date(b.plan_until).toLocaleDateString("ja-JP")}`:""}</span>
   ${b?.plan_status==="past_due"?'<p class="warn">支払いができていません。「支払いの管理」からカードを確認してください。</p>':""}
@@ -839,7 +842,8 @@ function drawPlan(){
   ${!plus&&b?.enabled?`<button type="button" id="bUp">plusにする　${yen(b.plus.amount)}/月</button>`:""}
   ${!plus&&b?.enabled?`<p class="terms">月額${yen(b.plus.amount)}（税込）・毎月${b.plus.pt}pt。申し込み日から毎月自動で更新されます。いつでも解約でき、解約後も支払い済みの期間の終わりまで使えます。解約は、このカードの「支払いの管理・解約」から行えます。<a href="tokushoho.html">特定商取引法に基づく表記</a></p>`:""}
   ${!plus&&b?.can_manage?'<button type="button" class="lnk" id="bManage">支払いの履歴・領収書</button>':""}
-  ${b?.test?'<em>テスト中：本物のカードでは支払えません</em>':""}`;
+  ${b?.test&&!profile?.is_admin&&!plus?'<p class="terms">いまは試験運用中のため、ポイントの購入とplusプランの申し込みはお休みしています。ポイントが足りないときは、プロモーションコードで追加できます。</p>':""}
+  ${b?.test&&profile?.is_admin?'<em>テスト中（管理者にだけ購入ボタンを表示）：本物のカードでは支払えません</em>':""}`;
   if($("bManage"))$("bManage").onclick=e=>goBill({mode:"portal"},e.currentTarget);
   if($("bUp"))$("bUp").onclick=e=>goBill({mode:"checkout",item:"plus"},e.currentTarget);
   $("sPtsV").textContent=plus?"plusプラン":"無料プラン";
@@ -873,7 +877,7 @@ const yen=n=>"¥"+Number(n||0).toLocaleString("ja-JP");
 let billInfo=null;
 async function loadBill(){
   try{billInfo=await callFn("billing",{mode:"info"})}catch(e){billInfo=null}
-  const b=billInfo;$("bill").hidden=!b?.enabled;if(!b?.enabled)return;
+  const b=billInfo;$("bill").hidden=!canBuy();if(!canBuy())return;
   const c=b.cost||{web:3,scan:1},ex=pt=>`Web検索なら${Math.floor(pt/c.web)}回、分析書なら${Math.floor(pt/c.scan)}回`;
   $("bPackD").textContent=`${b.pack.pt}pt（${ex(b.pack.pt)}）`;$("bPackP").textContent=yen(b.pack.amount);
   $("bPlusD").textContent=`毎月${b.plus.pt}pt（${ex(b.plus.pt)}）`;$("bPlusP").textContent=`${yen(b.plus.amount)}/月`;
@@ -883,7 +887,7 @@ async function loadBill(){
 async function goBill(body,btn){
   btn.setAttribute("aria-busy","true");
   try{const r=await callFn("billing",body);if(r?.url)location.href=r.url}
-  catch(e){toast(e?.error==="already"?"すでにplusプランです":"支払いの画面を開けませんでした");btn.removeAttribute("aria-busy")}
+  catch(e){toast(e?.error==="already"?"すでにplusプランです":e?.error==="test_only"?"いまは試験運用中のため購入できません":"支払いの画面を開けませんでした");btn.removeAttribute("aria-busy")}
 }
 $("bPack").onclick=e=>goBill({mode:"checkout",item:"pack"},e.currentTarget);
 $("bPlus").onclick=e=>goBill({mode:"checkout",item:"plus"},e.currentTarget);
