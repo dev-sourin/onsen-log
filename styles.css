@@ -483,3 +483,20 @@ body.hero-min .add{display:none}
 .gear svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .gear.spin-on svg{animation:rot .8s linear infinite}
 .plan .warn.soft{background:rgba(238,247,246,.14);color:inherit}
+/* ログの並び替え・絞り込み */
+.lbar{display:flex;gap:8px;align-items:center;margin:4px 0 8px}
+.lsel{flex:1;position:relative;display:flex;align-items:center;background:var(--card);border-radius:14px;min-height:46px;padding:0 12px}
+.lsel svg,.lfbtn svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--mut)}
+.lsel select{flex:1;appearance:none;-webkit-appearance:none;border:0;background:transparent;font:inherit;font-weight:800;color:var(--ink);padding:0 8px;min-height:44px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.lfbtn{display:inline-flex;align-items:center;gap:6px;background:var(--card);border-radius:14px;min-height:46px;padding:0 14px;font-weight:800}
+.lfbtn[aria-expanded=true]{background:var(--band);color:#eef7f6}.lfbtn[aria-expanded=true] svg{color:#9fe3da}
+.lfbtn b{background:var(--acc);color:#fff;border-radius:99px;font-size:12px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
+.lfil{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:var(--card);border-radius:16px;padding:12px;margin-bottom:8px}
+.lfil label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--mut)}
+.lfil select{min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;font-weight:700;padding:0 8px}
+.lclr{align-self:end;min-height:42px;border-radius:10px;background:var(--card2);font-weight:800;font-size:13px}
+.lcount{font-size:13px;color:var(--mut);margin:0 0 4px}
+.mh small{margin-left:8px;color:var(--mut);font-weight:700;font-size:12px}
+.mdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+#list .sh{font-size:13px;font-weight:800;color:var(--mut);margin:10px 2px 6px}

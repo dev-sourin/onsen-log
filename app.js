@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220100";
+const APP_V="202612220107";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -137,7 +137,7 @@ function countHero(vals){
 const SK=(w,h=1)=>`<i class="sk" style="width:${w};height:${h}em"></i>`;
 function drawLoading(){
   heroPrev=null;heroAnim++;
-  $("hero").classList.add("ld");$("yrs").innerHTML="";
+  $("hero").classList.add("ld");$("yrs").innerHTML="";$("lbar").hidden=true;$("lFil").hidden=true;$("lCount").hidden=true;
   $("bigN").innerHTML=SK("1.1em",.85);
   $("kp").innerHTML=["温泉地","都道府県","泉質","入浴時間"].map(l=>`<div><b>${SK("2em",.9)}</b><small>${l}</small></div>`).join("");
   $("list").innerHTML=`<p class="mh">${SK("6em")}</p>`+[0,1,2].map(()=>`<div class="sk-card"><i class="sk sq"></i><div>${SK("60%")}${SK("40%",.8)}${SK("75%",.8)}</div></div>`).join("");
@@ -181,10 +181,68 @@ function render(){
   $("demo").hidden=true;$("tAdd").hidden=!!who;$("bigL").textContent=who?`回の入湯（${who.name}さん）`:"回の入湯";drawWho();if(tab==="map")drawMap();
   if(who&&!v.length&&!all.length){$("list").innerHTML=`<p class="empty">${esc(who.name)}さんの記録はまだないか、公開されていません</p>`}
   else if(!v.length){$("list").innerHTML=all.length?`<p class="empty">この期間の記録はまだありません</p>`:`<div class="empty first"><p><b>最初の入湯を記録しよう</b></p><p>温泉名を入れると泉質が入ります。施設の分析書を撮ると、pHや源泉温度も自動で入ります。</p><button class="save" id="firstAdd" type="button">記録する</button></div>`}
-  else{let last="",h="";for(const x of v){const m=x.date.slice(0,7);if(m!==last){h+=`<p class="mh n">${+m.slice(0,4)}年${+m.slice(5)}月</p>`;last=m}h+=card(x)}$("list").innerHTML=h}
+  else drawList(v);
+  $("lbar").hidden=!v.length&&!LF.on();
   drawPass(v,s,all);
 }
 // ---- パスポート（分析）
+// ---- ログの並び替え・絞り込み
+const LS_SORT="log-sort";
+let lSort=localStorage.getItem(LS_SORT)||"new";
+const LF={reg:"",spq:"",sea:"",tc:"",phc:"",on(){return!!(this.reg||this.spq||this.sea||this.tc||this.phc)}};
+const regOf=x=>{const i=PREFS.indexOf(x.pref);return i<0?null:REG.findIndex(r=>i>=r[1]&&i<r[2])};
+const tempOf=(x,hi)=>{const a=[x.temp,...(x.others||[]).map(o=>o.temp)].map(num).filter(n=>n!=null);return a.length?(hi?Math.max(...a):Math.min(...a)):null};
+const phOf=(x,hi)=>{const a=[x.ph,...(x.others||[]).map(o=>o.ph)].map(num).filter(n=>n!=null);return a.length?(hi?Math.max(...a):Math.min(...a)):null};
+const SEA={spring:[3,4,5],summer:[6,7,8],autumn:[9,10,11],winter:[12,1,2]};
+function lfilter(v){
+  return v.filter(x=>{
+    if(LF.reg!==""&&regOf(x)!==+LF.reg)return false;
+    if(LF.spq&&!(x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])).includes(LF.spq))return false;
+    if(LF.sea&&!SEA[LF.sea].includes(+x.date.slice(5,7)))return false;
+    if(LF.tc){const t=tempOf(x,true);if(LF.tc==="none"?t!=null:(t==null||!TC[+LF.tc][2](t)))return false}
+    if(LF.phc){const p=phOf(x,false);if(LF.phc==="none"?p!=null:(p==null||!PHC[+LF.phc][2](p)))return false}
+    return true});
+}
+function drawList(v0){
+  const v=lfilter(v0);let h="";
+  $("lCount").hidden=!LF.on();$("lCount").textContent=`${v0.length}件のうち ${v.length}件`;
+  const n=[LF.reg,LF.spq,LF.sea,LF.tc,LF.phc].filter(Boolean).length;$("lFn").hidden=!n;$("lFn").textContent=n;
+  if(!v.length){$("list").innerHTML='<p class="empty">条件に合う記録はありません</p>';return}
+  const groups=(keyOf,label,order)=>{const m=new Map();for(const x of v){for(const k of [].concat(keyOf(x))){if(!m.has(k))m.set(k,[]);m.get(k).push(x)}}
+    return [...m.entries()].sort((a,b)=>order(a[0],b[0])).map(([k,xs])=>`<p class="mh">${label(k)}<small class="n">${xs.length}</small></p>`+xs.map(card).join("")).join("")};
+  const byDate=(a,b)=>b.date.localeCompare(a.date);
+  if(lSort==="new"||lSort==="old"){const xs=v.slice().sort((a,b)=>lSort==="new"?byDate(a,b):-byDate(a,b));let last="";
+    for(const x of xs){const m=x.date.slice(0,7);if(m!==last){h+=`<p class="mh n">${+m.slice(0,4)}年${+m.slice(5)}月</p>`;last=m}h+=card(x)}}
+  else if(lSort==="region"){
+    const xs=v.slice().sort((a,b)=>{const ia=PREFS.indexOf(a.pref),ib=PREFS.indexOf(b.pref);return (ia<0?99:ia)-(ib<0?99:ib)||byDate(a,b)});
+    // 地方ごと、地方の中は都道府県順（北から）
+    const m=new Map();for(const x of xs){const k=regOf(x)??-1;if(!m.has(k))m.set(k,[]);m.get(k).push(x)}
+    for(const [k,ys] of [...m.entries()].sort((a,b)=>(a[0]<0?99:a[0])-(b[0]<0?99:b[0]))){h+=`<p class="mh">${k<0?"都道府県が未入力":REG[k][0]}<small class="n">${ys.length}</small></p>`;let lp="";for(const y of ys){if(k>=0&&y.pref!==lp&&REG[k][2]-REG[k][1]>1){h+=`<p class="sh">${esc(y.pref)}</p>`;lp=y.pref}h+=card(y)}}}
+  else if(lSort==="spring"){const ORD=SP.map(x=>x[0]);
+    h=groups(x=>{const a=[...new Set((x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])))];return a.length?a:["未入力"]},
+      k=>k==="未入力"?"泉質が未入力":`<i class="mdot" style="background:${SC[k]||"#999"}"></i>${esc(k)}`,(a,b)=>(ORD.indexOf(a)<0?99:ORD.indexOf(a))-(ORD.indexOf(b)<0?99:ORD.indexOf(b)));
+    h='<p class="note">泉質が2つ以上ある記録は、それぞれの泉質に出ます。</p>'+h}
+  else if(lSort==="tempHi"||lSort==="tempLo"){const hi=lSort==="tempHi";
+    const xs=v.slice().sort((a,b)=>{const ta=tempOf(a,hi),tb=tempOf(b,hi);if(ta==null||tb==null)return (ta==null)-(tb==null);return hi?tb-ta:ta-tb});
+    let last=null;for(const x of xs){const t=tempOf(x,hi),c=t==null?-1:TC.findIndex(r=>r[2](t));if(c!==last){h+=`<p class="mh">${c<0?"源泉温度が未入力":`${TC[c][0]}<small>${TC[c][1]}</small>`}</p>`;last=c}h+=card(x)}}
+  else if(lSort==="phLo"||lSort==="phHi"){const hi=lSort==="phHi";
+    const xs=v.slice().sort((a,b)=>{const pa=phOf(a,hi),pb=phOf(b,hi);if(pa==null||pb==null)return (pa==null)-(pb==null);return hi?pb-pa:pa-pb});
+    let last=null;for(const x of xs){const p=phOf(x,hi),c=p==null?-1:PHC.findIndex(r=>r[2](p));if(c!==last){h+=`<p class="mh">${c<0?"pHが未入力":`<i class="mdot" style="background:${PHC[c][3]}"></i>${PHC[c][0]}<small>${PHC[c][1]}</small>`}</p>`;last=c}h+=card(x)}}
+  else if(lSort==="rate"){const xs=v.slice().sort((a,b)=>(+b.rate||0)-(+a.rate||0)||byDate(a,b));
+    let last=null;for(const x of xs){const r=+x.rate||0;if(r!==last){h+=`<p class="mh">${r?"★".repeat(r):"評価なし"}</p>`;last=r}h+=card(x)}}
+  $("list").innerHTML=h;
+}
+function fillLF(){
+  $("lSort").value=lSort;
+  $("fReg").innerHTML='<option value="">すべて</option>'+REG.map((r,i)=>`<option value="${i}">${r[0]}</option>`).join("");
+  $("fSpq").innerHTML='<option value="">すべて</option>'+SP.map(([k])=>`<option>${k}</option>`).join("");
+  $("fTc").innerHTML='<option value="">すべて</option>'+TC.map((r,i)=>`<option value="${i}">${r[0]}（${r[1]}）</option>`).join("")+'<option value="none">未入力</option>';
+  $("fPhc").innerHTML='<option value="">すべて</option>'+PHC.map((r,i)=>`<option value="${i}">${r[0]}（${r[1]}）</option>`).join("")+'<option value="none">未入力</option>';
+}
+$("lSort").onchange=e=>{lSort=e.target.value;localStorage.setItem(LS_SORT,lSort);render()};
+$("lFbtn").onclick=()=>{const o=$("lFil").hidden;$("lFil").hidden=!o;$("lFbtn").setAttribute("aria-expanded",String(o))};
+[["fReg","reg"],["fSpq","spq"],["fSea","sea"],["fTc","tc"],["fPhc","phc"]].forEach(([id,k])=>{$(id).onchange=e=>{LF[k]=e.target.value;render()}});
+$("lClr").onclick=()=>{for(const k of ["reg","spq","sea","tc","phc"])LF[k]="";["fReg","fSpq","fSea","fTc","fPhc"].forEach(id=>$(id).value="");render()};
 const REG=[["北海道",0,1],["東北",1,7],["関東",7,14],["中部",14,23],["近畿",23,30],["中国",30,35],["四国",35,39],["九州・沖縄",39,47]];
 const PHC=[["酸性","pH3未満",x=>x<3,"#f07a66"],["弱酸性","3〜6",x=>x>=3&&x<6,"#f0a35e"],["中性","6〜7.5",x=>x>=6&&x<7.5,"#8fd3a6"],["弱アルカリ性","7.5〜8.5",x=>x>=7.5&&x<8.5,"#7fc4e6"],["アルカリ性","8.5以上",x=>x>=8.5,"#4f93d6"]];
 const TC=[["冷鉱泉","25℃未満",x=>x<25],["低温泉","25〜34℃",x=>x>=25&&x<34],["温泉","34〜42℃",x=>x>=34&&x<42],["高温泉","42℃以上",x=>x>=42]];
@@ -1018,7 +1076,7 @@ $("fRate").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;rate=+b
 $("form").addEventListener("submit",save);
 for(const s of["shForm","shDet"])$(s).addEventListener("click",e=>{if(e.target.id===s)$(s).classList.remove("open")});
 addEventListener("keydown",e=>{if(e.key==="Escape"){$("shForm").classList.remove("open");closeDet()}});
-$("prefs").innerHTML=PREFS.map(p=>`<option value="${p}">`).join("");
+$("prefs").innerHTML=PREFS.map(p=>`<option value="${p}">`).join("");fillLF();
 $("mapSel").onclick=e=>{const b=e.target.closest(".tk");if(b)openDet(b.dataset.id)};
 $("met").onclick=e=>{const b=e.target.closest("[data-m]");if(b){metric=b.dataset.m;drawBoard()}};
 $("board").onclick=e=>{const b=e.target.closest("[data-p]");if(b){pick=b.dataset.p;drawBoard()}};

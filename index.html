@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612220100">
+<link rel="stylesheet" href="styles.css?v=202612220107">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d3b3e;color:#eef7f6;transition:opacity .45s ease,visibility .45s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -71,6 +71,27 @@
 <div class="ann" id="ann" hidden role="status"><p id="annT"></p><button id="annX" type="button" aria-label="お知らせを閉じる">×</button></div>
 
 <section class="view" id="vLog">
+<div class="lbar" id="lbar" hidden>
+<label class="lsel"><span class="sr">並び替え</span>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>
+<select id="lSort">
+<option value="new">新しい順</option><option value="old">古い順</option>
+<option value="region">地域（北から）</option><option value="spring">泉質ごと</option>
+<option value="tempHi">源泉温度が高い順</option><option value="tempLo">源泉温度が低い順</option>
+<option value="phLo">pHが低い順（酸性から）</option><option value="phHi">pHが高い順（アルカリ性から）</option>
+<option value="rate">評価が高い順</option>
+</select></label>
+<button type="button" class="lfbtn" id="lFbtn" aria-expanded="false" aria-controls="lFil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>絞り込み<b class="n" id="lFn" hidden></b></button>
+</div>
+<div class="lfil" id="lFil" hidden>
+<label>地方<select id="fReg"></select></label>
+<label>泉質<select id="fSpq"></select></label>
+<label>季節<select id="fSea"><option value="">すべて</option><option value="spring">春（3〜5月）</option><option value="summer">夏（6〜8月）</option><option value="autumn">秋（9〜11月）</option><option value="winter">冬（12〜2月）</option></select></label>
+<label>源泉温度<select id="fTc"></select></label>
+<label>pH<select id="fPhc"></select></label>
+<button type="button" class="lclr" id="lClr">条件をクリア</button>
+</div>
+<p class="lcount" id="lCount" hidden></p>
 <div id="list"></div>
 </section>
 
@@ -226,6 +247,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612220100"></script>
+<script type="module" src="app.js?v=202612220107"></script>
 </body>
 </html>
