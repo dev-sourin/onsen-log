@@ -53,7 +53,7 @@ supabase/functions/ai/index.ts     AI用の関数（Edge Function）
 
 **共通**
 - **Authentication → URL Configuration** の Site URL と Redirect URLs に `https://dev-sourin.github.io/onsen-log/` を入れる
-- schema.sql を先に実行済みなら、`supabase/migrations/` の SQL を番号順に1回ずつ実行（001：Googleの名前を表示名に、002：分析書の詳しい値の欄を追加、003：主な温泉地の代表的な施設の値、004：管理者ページ、005：課金、006：施設データの追加とお試しモードでの読み取り）
+- schema.sql を先に実行済みなら、`supabase/migrations/` の SQL を番号順に1回ずつ実行（001：Googleの名前を表示名に、002：分析書の詳しい値の欄を追加、003：主な温泉地の代表的な施設の値、004：管理者ページ、005：課金、006：施設データの追加とお試しモードでの読み取り、007：フレンドのログ・地図）
 
 ### 5. config.js にキーを書く
 **Project Settings → API Keys** の Project URL と **publishable key** を `config.js` に書きます（ブラウザに置いてよい公開用の値です。secret key は書かないこと）。

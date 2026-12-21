@@ -66,6 +66,7 @@ const str=v=>v==null?"":String(v).trim();
 
 
 let sb=null,me=null,profile=null;
+let who=null,fv=[],fAll=null,pt="ana",board=[];
 let visits=[],isDemo=false,year="all",tab="log",editId=null,selSp=new Set(),rate=0,geo=null,shared=[];
 function toast(t){const e=document.createElement("div");e.className="toast";e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
 
@@ -88,7 +89,7 @@ function guestUI(){$("gBar").hidden=!(guest()&&visits.length)}
 function askLogin(msg){
   $("lMsg").textContent=msg;$("lErr").textContent="";
   $("login").classList.add("over");$("lLater").hidden=false;$("login").hidden=false;
-  for(const s of["shForm","shSet"])$(s).classList.remove("open");closeDet();
+  $("shForm").classList.remove("open");closeDet();
 }
 $("lLater").onclick=()=>{$("login").hidden=true;localStorage.setItem("login-later",Date.now())};
 const SAVE_MSG="記録をなくさないように、Googleでログインしましょう。このブラウザに保存した記録は、そのままアカウントに移ります。";
@@ -107,7 +108,7 @@ async function loadVisits(){
   visits=data.map(fromRow);render();
 }
 
-function shown(){isDemo=false;return visits.slice().sort((a,b)=>b.date.localeCompare(a.date))}
+function shown(){isDemo=!!who;return (who?fv:visits).slice().sort((a,b)=>b.date.localeCompare(a.date))}
 function inYear(v){return year==="all"?v:v.filter(x=>x.date.startsWith(year))}
 function stats(v){
   const pr=new Set(v.map(x=>x.pref).filter(Boolean)),sp=new Set(v.flatMap(x=>x.sp||[])),on=new Set(v.map(x=>x.name));
@@ -123,31 +124,81 @@ function render(){
   $("yrs").innerHTML=[["all","全期間"],...yrs.map(y=>[y,y])].map(([k,l])=>`<button data-y="${k}" aria-pressed="${k===year}" class="n">${l}</button>`).join("");
   $("bigN").textContent=s.n;
   $("kp").innerHTML=[[s.on,"温泉地"],[s.pr.size+"<small>/47</small>","都道府県"],[s.sp.size+"<small>/10</small>","泉質"],[Math.round(s.mins/6)/10+"<small>h</small>","入浴時間"]].map(([a,b])=>`<div><b class="n">${a}</b><small>${b}</small></div>`).join("");
-  $("demo").hidden=!isDemo;if(tab==="map")drawMap();
-  if(!v.length){$("list").innerHTML=all.length?`<p class="empty">この期間の記録はまだありません</p>`:`<div class="empty first"><p><b>最初の入湯を記録しよう</b></p><p>温泉名を入れると泉質が入ります。施設の分析書を撮ると、pHや源泉温度も自動で入ります。</p><button class="save" id="firstAdd" type="button">記録する</button></div>`}
+  $("demo").hidden=true;$("tAdd").hidden=!!who;$("bigL").textContent=who?`回の入湯（${who.name}さん）`:"回の入湯";drawWho();if(tab==="map")drawMap();
+  if(who&&!v.length&&!all.length){$("list").innerHTML=`<p class="empty">${esc(who.name)}さんの記録はまだないか、公開されていません</p>`}
+  else if(!v.length){$("list").innerHTML=all.length?`<p class="empty">この期間の記録はまだありません</p>`:`<div class="empty first"><p><b>最初の入湯を記録しよう</b></p><p>温泉名を入れると泉質が入ります。施設の分析書を撮ると、pHや源泉温度も自動で入ります。</p><button class="save" id="firstAdd" type="button">記録する</button></div>`}
   else{let last="",h="";for(const x of v){const m=x.date.slice(0,7);if(m!==last){h+=`<p class="mh n">${+m.slice(0,4)}年${+m.slice(5)}月</p>`;last=m}h+=card(x)}$("list").innerHTML=h}
+  drawPass(v,s,all);
+}
+// ---- パスポート（分析）
+const REG=[["北海道",0,1],["東北",1,7],["関東",7,14],["中部",14,23],["近畿",23,30],["中国",30,35],["四国",35,39],["九州・沖縄",39,47]];
+const PHC=[["酸性","pH3未満",x=>x<3,"#f07a66"],["弱酸性","3〜6",x=>x>=3&&x<6,"#f0a35e"],["中性","6〜7.5",x=>x>=6&&x<7.5,"#8fd3a6"],["弱アルカリ性","7.5〜8.5",x=>x>=7.5&&x<8.5,"#7fc4e6"],["アルカリ性","8.5以上",x=>x>=8.5,"#4f93d6"]];
+const TC=[["冷鉱泉","25℃未満",x=>x<25],["低温泉","25〜34℃",x=>x>=25&&x<34],["温泉","34〜42℃",x=>x>=34&&x<42],["高温泉","42℃以上",x=>x>=42]];
+const WD="日月火水木金土";
+function hbars(rows,unit=""){const mx=Math.max(1,...rows.map(r=>r[1]));return `<div class="rank">${rows.map(([l,n,c,sub])=>`<div><span>${esc(l)}${sub?`<small> ${esc(sub)}</small>`:""}</span><i style="width:${n/mx*100}%;${c?"background:"+c:""}"></i><b class="n">${n}${unit}</b></div>`).join("")}</div>`}
+function drawPass(v,s,all){
+  const name=who?`${esc(who.name)}さん`:"あなた";
+  if(!v.length){$("pass").innerHTML=`<div class="pan"><h3>${who?name+"のパスポート":"パスポート"}</h3><p class="s">${who?"まだ記録がないか、公開されていません。":"記録を追加すると、ここに分析が出ます。"}</p></div>`;return}
+  const by=(f)=>{const m={};v.forEach(x=>{const k=f(x);if(k!=null&&k!=="")(m[k]=m[k]||[]).push(x)});return m};
+  const facs=new Set(v.map(x=>x.fac&&x.name+"|"+x.fac).filter(Boolean));
+  const rated=v.filter(x=>+x.rate>0),avgR=rated.length?(rated.reduce((a,x)=>a+ +x.rate,0)/rated.length).toFixed(1):null;
+  const temps=v.map(x=>num(x.temp)).filter(x=>x!=null),phs=v.map(x=>num(x.ph)).filter(x=>x!=null);
+  const avgT=temps.length?(temps.reduce((a,b)=>a+b,0)/temps.length).toFixed(1):null;
+  const dates=v.map(x=>x.date).sort(),first=dates[0],last=dates[dates.length-1];
+  const days=Math.round((Date.now()-new Date(last+"T00:00:00+09:00"))/864e5);
+  const byMonth=by(x=>x.date.slice(0,7)),bestM=Object.entries(byMonth).sort((a,b)=>b[1].length-a[1].length)[0];
+  const withAna=v.filter(x=>x.ana&&Object.keys(x.ana).some(k=>x.ana[k]&&(!Array.isArray(x.ana[k])||x.ana[k].length))).length;
+  // 泉質
+  const cnt={};v.forEach(x=>(x.sp||[]).forEach(k=>cnt[k]=(cnt[k]||0)+1));
+  // よく行く温泉地・評価の高い温泉
+  const top=Object.entries(by(x=>x.name)).map(([k,l])=>[k,l.length,l.filter(x=>+x.rate).reduce((a,x)=>a+ +x.rate,0)/Math.max(1,l.filter(x=>+x.rate).length)]).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).slice(0,5);
+  const best=Object.entries(by(x=>x.fac?x.name+"・"+x.fac:x.name)).map(([k,l])=>{const r=l.filter(x=>+x.rate);return[k,r.length?r.reduce((a,x)=>a+ +x.rate,0)/r.length:0,l.length]}).filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]||b[2]-a[2]).slice(0,5);
+  // 分布
+  const phRows=PHC.map(([l,sub,f,c])=>[l,phs.filter(f).length,c,sub]);
+  const tRows=TC.map(([l,sub,f])=>[l,temps.filter(f).length,"#e8543a",sub]);
   const months=Array(12).fill(0);v.forEach(x=>months[+x.date.slice(5,7)-1]++);const mm=Math.max(1,...months);
-  const cnt={};v.forEach(x=>(x.sp||[]).forEach(k=>cnt[k]=(cnt[k]||0)+1));const cm=Math.max(1,...Object.values(cnt));
-  $("pass").innerHTML=`
-  <div class="pan"><h3>泉質コレクション</h3><p class="s">環境省の療養泉10分類のうち <b class="n">${s.sp.size}</b> 種類</p>
-  <div class="sp">${SP.map(([k,c])=>`<div class="${s.sp.has(k)?"on":""}" style="${s.sp.has(k)?"background:"+c:""}">${k.replace("泉","").replace("温","")}${s.sp.has(k)?`<b class="n">${cnt[k]}</b>`:""}</div>`).join("")}</div></div>
-  <div class="pan"><h3>記録</h3><p class="s">この期間のベスト</p><div class="rec">
-  <div><b class="n">${s.tmax!=null?s.tmax+"℃":"—"}</b><small>最高の源泉温度</small></div>
-  <div><b class="n">${s.phmin!=null?"pH "+s.phmin:"—"}</b><small>いちばん酸性</small></div>
-  <div><b class="n">${s.phmax!=null?"pH "+s.phmax:"—"}</b><small>いちばんアルカリ性</small></div>
-  <div><b class="n">${v.length?Math.max(...v.map(x=>+x.min||0))+"分":"—"}</b><small>最長の入浴</small></div></div></div>
-  <div class="pan"><h3>よく入った泉質</h3><div class="rank">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div><span>${k}</span><i style="width:${n/cm*100}%;background:${SC[k]}"></i><b class="n">${n}</b></div>`).join("")||'<p class="s">まだありません</p>'}</div></div>
+  const wd=Array(7).fill(0);v.forEach(x=>wd[new Date(x.date+"T12:00:00+09:00").getDay()]++);
+  const yrs=Object.entries(by(x=>x.date.slice(0,4))).sort();
+  const regs=REG.map(([l,a,b])=>{const ps=PREFS.slice(a,b);return[l,ps.filter(p=>s.pr.has(p)).length,ps.length]});
+  const box=(a,b)=>`<div><b class="n">${a}</b><small>${b}</small></div>`;
+  let h=`<div class="pan ph"><h3>${who?name+"のパスポート":"パスポート"}</h3><p class="s">${year==="all"?"全期間":year+"年"}・${fmtMD(first)}${first.slice(0,4)!==last.slice(0,4)?"（"+first.slice(0,4)+"）":""}〜${fmtMD(last)}</p>
+  <div class="rec r6">${box(s.n+"回","入湯")}${box(s.on,"温泉地")}${box(facs.size,"施設")}${box(s.pr.size+"/47","都道府県")}${box(Math.round(s.mins/6)/10+"h","入浴時間")}${box(avgR?"★"+avgR:"—","平均の評価")}</div></div>`;
+  if(who){const mine=board.find(r=>r.is_me),p=board.find(r=>r.id===who.id);if(mine&&p)h+=`<div class="pan"><h3>あなたと比べる</h3>${cmpHtml(p,mine,false)}</div>`}
+  h+=`<div class="pan"><h3>泉質コレクション</h3><p class="s">環境省の療養泉10分類のうち <b class="n">${s.sp.size}</b> 種類</p>
+  <div class="sp">${SP.map(([k,c])=>`<div class="${s.sp.has(k)?"on":""}" style="${s.sp.has(k)?"background:"+c:""}">${k.replace("泉","").replace("温","")}${s.sp.has(k)?`<b class="n">${cnt[k]}</b>`:""}</div>`).join("")}</div>
+  ${s.sp.size<10?`<p class="s" style="margin-top:10px">まだの泉質：${SP.filter(([k])=>!s.sp.has(k)).map(([k])=>k).join("・")}</p>`:""}</div>
+  <div class="pan"><h3>記録</h3><div class="rec">
+  ${box(s.tmax!=null?s.tmax+"℃":"—","最高の源泉温度")}${box(temps.length?Math.min(...temps)+"℃":"—","最低の源泉温度")}
+  ${box(s.phmin!=null?"pH "+s.phmin:"—","いちばん酸性")}${box(s.phmax!=null?"pH "+s.phmax:"—","いちばんアルカリ性")}
+  ${box(Math.max(0,...v.map(x=>+x.min||0))+"分","最長の入浴")}${box(avgT?avgT+"℃":"—","源泉温度の平均")}
+  ${box(bestM?bestM[1].length+"回":"—",bestM?`いちばん入った月（${+bestM[0].slice(0,4)}/${+bestM[0].slice(5)}）`:"いちばん入った月")}${box(days<=0?"今日":days+"日前","最後の入湯")}</div>
+  <p class="s" style="margin-top:10px">分析書の値がある記録：${withAna}件 ／ 源泉温度がある記録：${temps.length}件 ／ pHがある記録：${phs.length}件</p></div>
+  <div class="pan"><h3>よく行く温泉地</h3>${hbars(top.map(([k,n])=>[k,n]),"回")}</div>
+  ${best.length?`<div class="pan"><h3>評価の高い温泉</h3><div class="rank">${best.map(([k,r,n])=>`<div><span>${esc(k)}</span><i style="width:${r/5*100}%;background:#f6c64f"></i><b class="n">★${r.toFixed(1)}</b></div>`).join("")}</div></div>`:""}
+  <div class="pan"><h3>よく入った泉質</h3>${hbars(Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>[k,n,SC[k]]),"回")}</div>
+  <div class="pan"><h3>液性（pH）の分布</h3><p class="s">pHがわかる${phs.length}件の内訳</p>${phs.length?hbars(phRows,"回"):'<p class="s">pHが入った記録がまだありません</p>'}</div>
+  <div class="pan"><h3>源泉温度の分布</h3><p class="s">源泉温度がわかる${temps.length}件の内訳</p>${temps.length?hbars(tRows,"回"):'<p class="s">源泉温度が入った記録がまだありません</p>'}</div>
+  <div class="pan"><h3>地方ごとの制覇</h3><div class="rank">${regs.map(([l,n,t])=>`<div><span>${l}</span><i style="width:${n/t*100}%"></i><b class="n">${n}/${t}</b></div>`).join("")}</div></div>
+  <div class="pan"><h3>都道府県</h3><p class="s"><b class="n">${s.pr.size}</b> / 47 制覇</p><div class="pf">${PREFS.map(p=>`<div class="${s.pr.has(p)?"on":""}">${p.slice(0,p==="神奈川"||p==="和歌山"||p==="鹿児島"?3:2)}</div>`).join("")}</div></div>
   <div class="pan"><h3>月別の入湯回数</h3><p class="s">${year==="all"?"全期間の合計":year+"年"}</p><div class="bars">${months.map((n,i)=>`<div><span class="n">${n||""}</span><i style="height:${n/mm*90}%"></i><span class="n">${i+1}</span></div>`).join("")}</div></div>
-  <div class="pan"><h3>都道府県</h3><p class="s"><b class="n">${s.pr.size}</b> / 47 制覇</p><div class="pf">${PREFS.map(p=>`<div class="${s.pr.has(p)?"on":""}">${p.slice(0,p==="神奈川"||p==="和歌山"||p==="鹿児島"?3:2)}</div>`).join("")}</div></div>`;
+  <div class="pan"><h3>曜日別</h3>${hbars(wd.map((n,i)=>[WD[i]+"曜",n,i===0||i===6?"#e8543a":""]),"回")}</div>
+  ${year==="all"&&yrs.length>1?`<div class="pan"><h3>年ごとの入湯回数</h3>${hbars(yrs.map(([y,l])=>[y+"年",l.length]),"回")}</div>`:""}`;
+  $("pass").innerHTML=h;
 }
 function chips(sp){return `<div class="chips">${(sp||[]).map(k=>`<span class="chip" style="background:${SC[k]||"#ccc"}">${esc(k)}</span>`).join("")}</div>`}
 function codeOf(x){return esc(x.code||x.name.slice(0,2))}
 function card(x){
-  const d=x.date.split("-");
-  return `<button class="tk" data-id="${esc(x.id)}"><div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
+  const d=x.date.split("-"),own=x.ownerName&&(!who||who.id!==x.owner)?`<span class="own">${esc(x.ownerName)}</span>`:"";
+  return `<button class="tk" data-id="${esc(x.id)}"><div class="r1"><span class="code n">${codeOf(x)}</span><div><div class="nm">${esc(x.name)}${own}</div><div class="sub">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}</div></div>
   <div class="r2"><span>日付<b class="n">${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>入浴<b class="n">${x.min?esc(x.min)+"分":"—"}</b></span><span>評価<b>${"★".repeat(+x.rate||0)||"—"}</b></span></div></button>`;
 }
-function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr")loadFriends()}
+function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr")loadFriends();if(t==="pass")setPT(pt)}
+// パスポートの中の「分析」「設定」
+function setPT(k){
+  pt=k;document.querySelectorAll("#ptabs [data-pt]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pt===k)));
+  $("pass").hidden=k!=="ana";$("pSet").hidden=k!=="set";if(k==="set")fillSet();
+}
+$("ptabs").onclick=e=>{const b=e.target.closest("[data-pt]");if(b)setPT(b.dataset.pt)};
 
 // ---- form
 function drawSp(){$("fSp").innerHTML=SP.map(([k,c])=>`<button type="button" data-sp="${k}" aria-pressed="${selSp.has(k)}" style="${selSp.has(k)?"background:"+c:""}">${k}</button>`).join("")}
@@ -341,7 +392,8 @@ async function del(id){
   visits=visits.filter(v=>v.id!==id);closeDet();render();
 }
 function openDet(id){
-  const x=shown().find(v=>v.id===id);if(!x)return;const d=x.date.split("-");
+  const x=shown().find(v=>v.id===id)||(fAll||[]).find(v=>v.id===id);if(!x)return;
+  const ro=isDemo||!!x.owner;const d=x.date.split("-");
   $("det").innerHTML=`<div class="grab"></div><div class="hd"><span style="width:60px"></span><h2>入湯記録</h2><button id="dX">閉じる</button></div>
   <div class="tkt"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><span class="code n">${codeOf(x)}</span><span class="n" style="text-align:right;font-weight:700">${d[0]}<br>${+d[1]}月${+d[2]}日</span></div>
   <div style="font-size:24px;font-weight:900;margin-top:6px">${esc(x.name)}</div><div style="color:#bfe0dc;font-size:14px">${esc([x.pref,x.fac].filter(Boolean).join("・"))}</div>${chips(x.sp)}
@@ -351,36 +403,88 @@ function openDet(id){
   ${anaHtml(x.ana)}
   ${x.lat!=null?`<p class="note"><a href="https://www.google.com/maps/search/?api=1&query=${+x.lat},${+x.lng}" target="_blank" rel="noopener">Googleマップで開く</a></p>`:""}
   ${x.memo?`<div class="memo">${esc(x.memo)}</div>`:""}
-  ${isDemo?'<p class="note">サンプルの記録です。</p>':`<div class="act"><button id="dE">編集</button><button class="del" id="dD">削除</button></div>`}`;
+  ${ro?`<p class="note">${esc(x.ownerName||who?.name||"")}さんの記録です。メモは本人だけが見られます。</p>`:`<div class="act"><button id="dE">編集</button><button class="del" id="dD">削除</button></div>`}`;
   $("shDet").classList.add("open");
   $("dX").onclick=closeDet;
-  if(!isDemo){$("dE").onclick=()=>{closeDet();openForm(x)};let armed=false;$("dD").onclick=()=>{if(armed)return del(x.id);armed=true;$("dD").textContent="もう一度押して削除";}}
+  if(!ro){$("dE").onclick=()=>{closeDet();openForm(x)};let armed=false;$("dD").onclick=()=>{if(armed)return del(x.id);armed=true;$("dD").textContent="もう一度押して削除";}}
 }
 function closeDet(){$("shDet").classList.remove("open")}
 
 // ---- friends
-let board=[],metric="springs",pick=null;
+let metric="springs",pick=null;
 const METS=[["springs","泉質",10],["prefs","都道府県",47],["onsen","温泉地",0],["visits","入湯回数",0]];
+const fromF=r=>({...fromRow(r),owner:r.owner,ownerName:r.owner_name});
+async function loadBoard(){
+  if(guest())return;
+  const {data}=await sb.rpc("friend_board");board=data||[];drawWho();
+}
+async function loadAllFriendVisits(force){
+  if(guest())return[];
+  if(fAll&&!force)return fAll;
+  const {data,error}=await sb.rpc("friend_visits",{fid:null});
+  fAll=error?[]:(data||[]).map(fromF);return fAll;
+}
+// ヒーローの「誰の記録を見るか」
+function drawWho(){
+  const fr=board.filter(r=>!r.is_me);
+  $("who").hidden=!fr.length;if(!fr.length)return;
+  $("who").innerHTML=`<button data-w="" aria-pressed="${!who}">自分</button>`+fr.map(r=>`<button data-w="${r.id}" aria-pressed="${who?.id===r.id}"${r.shares?"":' class="off"'}>${esc(r.name)}</button>`).join("");
+}
+async function setWho(id){
+  if(!id){who=null;fv=[];year="all";render();return}
+  const r=board.find(b=>b.id===id);if(!r)return;
+  if(!r.shares){toast(`${r.name}さんは記録を公開していません`);return}
+  who={id,name:r.name};fv=[];year="all";render();
+  const {data,error}=await sb.rpc("friend_visits",{fid:id});
+  if(who?.id!==id)return;
+  if(error){toast("読み込めませんでした");return}
+  fv=(data||[]).map(fromF);render();
+}
+$("who").onclick=e=>{const b=e.target.closest("[data-w]");if(b)setWho(b.dataset.w||null)};
 async function loadFriends(){
   if(guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");
   $("myCode").textContent=profile?.friend_code||"------";
-  const [l,b]=await Promise.all([sb.rpc("friend_list"),sb.rpc("friend_board")]);
-  const list=l.data||[];board=b.data||[];
+  const [l,b,f]=await Promise.all([sb.rpc("friend_list"),sb.rpc("friend_board"),loadAllFriendVisits(true)]);
+  const list=l.data||[];board=b.data||[];drawWho();
   $("reqs").innerHTML=list.filter(f=>f.status==="pending").map(f=>`<div class="req"><span>${esc(f.name)}${f.incoming?"さんから申請":"さんに申請中"}</span><div>${f.incoming?`<button class="ok" data-acc="${f.id}">承認</button><button data-rm="${f.id}">断る</button>`:`<button data-rm="${f.id}">取り消す</button>`}</div></div>`).join("");
-  drawBoard();
+  drawFriends();drawFeed();drawBoard();
 }
+function drawFriends(){
+  const fr=board.filter(r=>!r.is_me);
+  $("frs").innerHTML=fr.length?fr.map(r=>`<div class="frc"><div class="frh"><b>${esc(r.name)}</b><small>${r.shares?(r.last_date?`最後の入湯 ${fmtMD(r.last_date)}`:"まだ記録なし"):"記録は非公開"}</small></div>
+    <div class="frn"><span><b class="n">${r.visits}</b>回</span><span><b class="n">${r.onsen}</b>温泉地</span><span><b class="n">${r.prefs}</b>県</span><span><b class="n">${r.springs}</b>/10泉質</span>${r.avg_rate?`<span>平均<b class="n">★${r.avg_rate}</b></span>`:""}</div>
+    ${r.shares?`<div class="fra"><button data-go="log" data-id="${r.id}">ログ</button><button data-go="map" data-id="${r.id}">地図</button><button data-go="pass" data-id="${r.id}">パスポート</button><button data-go="cmp" data-id="${r.id}">比べる</button></div>`:`<div class="fra"><button data-go="cmp" data-id="${r.id}">比べる</button></div>`}</div>`).join(""):'<p class="note">フレンドが承認すると、ここに出ます。</p>';
+}
+const fmtMD=d=>{const p=String(d).split("-");return `${+p[1]}/${+p[2]}`};
+function drawFeed(){
+  const list=(fAll||[]).slice(0,20);
+  $("feed").innerHTML=list.length?`<div class="feed">${list.map(x=>`<button class="fi" data-id="${esc(x.id)}"><span class="fd n">${fmtMD(x.date)}</span><span><b>${esc(x.ownerName)}</b>さんが <b>${esc(x.name)}</b>${x.fac?`（${esc(x.fac)}）`:""}に入りました${x.rate?` <i>${"★".repeat(x.rate)}</i>`:""}${chips(x.sp)}</span></button>`).join("")}</div>`:'<p class="note">フレンドの記録がまだありません。</p>';
+}
+$("feed").onclick=e=>{const b=e.target.closest("[data-id]");if(b)openDet(b.dataset.id)};
+$("frs").onclick=e=>{const b=e.target.closest("[data-go]");if(!b)return;
+  if(b.dataset.go==="cmp"){pick=b.dataset.id;drawBoard();$("cmp").scrollIntoView({behavior:"smooth",block:"center"});return}
+  const go=b.dataset.go;setWho(b.dataset.id).then(()=>{});setTab(go);if(go==="pass")setPT("ana")};
 function drawBoard(){
   $("met").innerHTML=METS.map(([k,l])=>`<button data-m="${k}" aria-pressed="${k===metric}">${l}</button>`).join("");
   const rows=board.slice().sort((a,b)=>b[metric]-a[metric]),mx=Math.max(1,...rows.map(r=>r[metric]));
   $("board").innerHTML=rows.length<2?`<p class="note">フレンドが承認すると、ここで比べられます。</p>`:"";
   $("board").innerHTML+=rows.map((r,i)=>`<button class="lb-row${r.is_me?" me":""}" data-p="${r.id}"><b class="n">${i+1}</b><span>${esc(r.name)}${r.is_me?"（自分）":""}</span><i style="width:${r[metric]/mx*100}%"></i><b class="n">${r[metric]}</b></button>`).join("");
   const mine=board.find(r=>r.is_me),p=board.find(r=>r.id===pick&&!r.is_me);
-  if(p&&mine){
-    const same=p.onsen_names.filter(n=>mine.onsen_names.includes(n));
-    const theirSp=p.spring_list.filter(s=>!mine.spring_list.includes(s));
-    const theirPr=p.pref_list.filter(s=>!mine.pref_list.includes(s));
-    $("cmp").innerHTML=`<div class="cmp"><p><b>${esc(p.name)}さんと比べる</b></p><p>どちらも入った温泉：${same.length?same.map(esc).join("、"):"まだなし"}</p><p>相手だけが持っている泉質：${theirSp.length?theirSp.map(esc).join("、"):"なし"}</p><p>相手だけが行った県：${theirPr.length?theirPr.map(esc).join("、"):"なし"}</p><button class="gear" data-unf="${p.id}" style="color:var(--acc)">フレンドを解除</button></div>`;
-  }else $("cmp").innerHTML="";
+  $("cmp").innerHTML=p&&mine?cmpHtml(p,mine):"";
+}
+function cmpHtml(p,mine,unf=true){
+  const same=p.onsen_names.filter(n=>mine.onsen_names.includes(n));
+  const theirOn=p.onsen_names.filter(n=>!mine.onsen_names.includes(n));
+  const myOn=mine.onsen_names.filter(n=>!p.onsen_names.includes(n));
+  const theirSp=p.spring_list.filter(s=>!mine.spring_list.includes(s)),mySp=mine.spring_list.filter(s=>!p.spring_list.includes(s));
+  const theirPr=p.pref_list.filter(s=>!mine.pref_list.includes(s)),myPr=mine.pref_list.filter(s=>!p.pref_list.includes(s));
+  const vs=(l,a,b,u="")=>`<div class="vs"><span class="n">${a}${u}</span><small>${l}</small><span class="n">${b}${u}</span><i style="--a:${a/Math.max(1,a+b)*100}%"></i></div>`;
+  const list=(t,a)=>`<p><small>${t}</small><br>${a.length?a.slice(0,15).map(esc).join("、")+(a.length>15?` ほか${a.length-15}`:""):"なし"}</p>`;
+  return `<div class="cmp"><p class="cmph"><b>あなた</b><span>vs</span><b>${esc(p.name)}さん</b></p>
+  ${vs("入湯回数",mine.visits,p.visits)}${vs("温泉地",mine.onsen,p.onsen)}${vs("都道府県",mine.prefs,p.prefs)}${vs("泉質",mine.springs,p.springs)}${vs("入浴時間",Math.round(mine.mins/6)/10,Math.round(p.mins/6)/10,"h")}
+  ${list("どちらも入った温泉",same)}${list(`${p.name}さんだけが入った温泉（次の候補に）`,theirOn)}${list("あなただけが入った温泉",myOn)}
+  ${list(`${p.name}さんだけの泉質`,theirSp)}${list("あなただけの泉質",mySp)}${list(`${p.name}さんだけが行った県`,theirPr)}${list("あなただけが行った県",myPr)}
+  ${unf?`<button class="unf" data-unf="${p.id}">フレンドを解除</button>`:""}</div>`;
 }
 async function setRel(id,accept){
   const q=accept?sb.from("friendships").update({status:"accepted"}).eq("requester",id).eq("addressee",me.id)
@@ -389,14 +493,20 @@ async function setRel(id,accept){
 }
 
 // ---- settings
-async function openSet(){
+// 右上の「設定」は、パスポートの「設定」タブを開く
+function openSet(){setTab("pass");setPT("set")}
+function fillSet(){
   $("sGuest").hidden=!guest();$("sAcct").hidden=guest();
-  if(guest()){$("shSet").classList.add("open");return}
+  if(guest())return;
   $("sName").value=profile?.name||"";$("sEmail").textContent=me?.email?`ログイン中：${me.email.endsWith("@users.onsen-log.app")?me.email.split("@")[0]:me.email}`:"";
-  $("sAdmin").hidden=!profile?.is_admin;
-  $("shSet").classList.add("open");
+  $("sAdmin").hidden=!profile?.is_admin;$("sShare").checked=profile?.share_log!==false;
   $("promoMsg").textContent="";loadQuota();loadBill();
 }
+$("sShare").onchange=async e=>{
+  const v=e.target.checked;const {error}=await sb.from("profiles").update({share_log:v}).eq("id",me.id);
+  if(error){e.target.checked=!v;toast("変えられませんでした（007のSQLは実行しましたか？）");return}
+  profile.share_log=v;toast(v?"フレンドに記録を見せます":"フレンドには記録を見せません");
+};
 async function loadQuota(){
   try{const q=(await callAI({mode:"quota"})).quota;
     const n=left(q);
@@ -435,7 +545,7 @@ $("promoF").onsubmit=async e=>{
   $("promoIn").value="";$("promoMsg").textContent=`${data.pt}pt 追加しました`;loadQuota();
 };
 // ---- map
-let mapReady=null,G=null,proj,gRoot,gP,gD,zoom,curK=1,selName=null,cent={};
+let gF=null,mapReady=null,G=null,proj,gRoot,gP,gD,zoom,curK=1,selName=null,cent={};
 const pkey=n=>n==="北海道"?n:n.replace(/[都府県]$/,"");
 const loadJS=u=>new Promise((r,j)=>{const e=document.createElement("script");e.src=u;e.onload=r;e.onerror=j;document.head.appendChild(e)});
 function showMap(){
@@ -448,7 +558,7 @@ function showMap(){
   mapReady&&mapReady.then(()=>drawMap());
 }
 function initMap(){
-  const svg=d3.select("#map");gRoot=svg.append("g");gP=gRoot.append("g");gD=gRoot.append("g");
+  const svg=d3.select("#map");gRoot=svg.append("g");gP=gRoot.append("g");gF=gRoot.append("g");gD=gRoot.append("g");
   gP.selectAll("path").data(G).join("path").attr("class","pr");
   zoom=d3.zoom().scaleExtent([1,20]).on("zoom",e=>{curK=e.transform.k;gRoot.attr("transform",e.transform);sizeDots()});
   svg.call(zoom).on("dblclick.zoom",null);
@@ -464,9 +574,25 @@ function layout(){
   const path=d3.geoPath(proj);gP.selectAll("path").attr("d",path);
   cent={};G.forEach(f=>cent[pkey(f.properties.name)]=path.centroid(f));
 }
+// 記録を温泉地ごとにまとめて、地図上の点にする
+function toPts(v){
+  const by={};v.forEach(x=>{const k=x.name;(by[k]=by[k]||{name:x.name,list:[]}).list.push(x)});
+  return Object.values(by).map(o=>{
+    const w=o.list.find(x=>x.lat!=null&&x.lng!=null),pr=o.list.find(x=>x.pref)?.pref;
+    let xy=null,ap=false;
+    if(w)xy=proj([+w.lng,+w.lat]);else if(pr&&cent[pkey(pr)]){xy=cent[pkey(pr)];ap=true}
+    return xy&&isFinite(xy[0])?{...o,x:xy[0],y:xy[1],ap}:null;
+  }).filter(Boolean);
+}
+$("ovl").onchange=async()=>{if($("ovl").checked)await loadAllFriendVisits();drawMap()};
 function drawMap(){
   if(!G||!proj)return;
+  $("ovlL").hidden=!!who||!board.some(r=>!r.is_me&&r.shares);
   const v=inYear(shown()),by={};
+  // フレンドの温泉（自分の地図を見ているときだけ、重ねる）
+  const fpts=!who&&$("ovl").checked&&fAll?toPts(inYear(fAll)).map(p=>({...p,who:[...new Set(p.list.map(x=>x.ownerName))]})):[];
+  const fg=gF.selectAll("g.fpt").data(fpts,d=>d.name).join(en=>{const g=en.append("g").attr("class","fpt");g.append("circle").attr("class","fdot");return g});
+  fg.attr("transform",d=>`translate(${d.x},${d.y})`).on("click",(e,d)=>{selName="f:"+d.name;drawSel(pts,fpts)});
   v.forEach(x=>{const k=x.name;(by[k]=by[k]||{name:x.name,list:[]}).list.push(x)});
   const pts=Object.values(by).map(o=>{
     const w=o.list.find(x=>x.lat!=null&&x.lng!=null),pr=o.list.find(x=>x.pref)?.pref;
@@ -481,15 +607,18 @@ function drawMap(){
   g.attr("transform",d=>`translate(${d.x},${d.y})`).on("click",(e,d)=>{selName=d.name;drawSel(pts)});
   g.select("circle").attr("fill",d=>d.c).attr("fill-opacity",d=>d.ap?.45:.95);
   g.select("text").text(d=>d.name.replace(/温泉郷?$/,""));
-  sizeDots();drawSel(pts);
+  sizeDots();drawSel(pts,fpts);
   $("mapMsg").textContent=pts.length?"":"地図に出せる記録がまだありません";
 }
 function sizeDots(){
   if(!gD)return;
+  gF&&gF.selectAll("g.fpt").select("circle").attr("r",d=>(9+3*Math.sqrt(d.list.length))/curK).style("stroke-width",(2.5/curK)+"px");
   gD.selectAll("g.pt").select("circle").attr("r",d=>(6+3*Math.sqrt(d.list.length))/curK);
   gD.selectAll("g.pt").select("text").attr("x",d=>(9+3*Math.sqrt(d.list.length))/curK).attr("y",4/curK).style("font-size",(12/curK)+"px").style("stroke-width",(3/curK)+"px").attr("display",curK>=2.5?null:"none");
 }
-function drawSel(pts){
+function drawSel(pts,fpts=[]){
+  if(selName?.startsWith("f:")){const f=fpts.find(d=>"f:"+d.name===selName);if(f){const mine=pts.find(d=>d.name===f.name);
+    $("mapSel").innerHTML=`<p class="mh">${esc(f.name)}・フレンド ${f.list.length}回（${f.who.map(esc).join("、")}）${mine?"・あなたも入りました":"・あなたはまだ"}</p>`+f.list.slice(0,20).map(card).join("");return}}
   const p=pts.find(d=>d.name===selName);
   $("mapSel").innerHTML=p?`<p class="mh">${esc(p.name)}・${p.list.length}回${p.ap?"（位置は県の中心）":""}</p>`+p.list.map(card).join(""):`<p class="note" style="margin:4px 6px">点をタップすると、その温泉の記録が出ます。</p>`;
 }
@@ -511,8 +640,8 @@ $("sugF").onclick=e=>{const p=e.target.closest("[data-p]");if(p){$("fFac").value
 $("fSp").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;const k=b.dataset.sp;selSp.has(k)?selSp.delete(k):selSp.add(k);drawSp()};
 $("fRate").onclick=e=>{const b=e.target.closest("[data-r]");if(!b)return;rate=+b.dataset.r===rate?0:+b.dataset.r;drawRate()};
 $("form").addEventListener("submit",save);
-for(const s of["shForm","shDet","shSet"])$(s).addEventListener("click",e=>{if(e.target.id===s)$(s).classList.remove("open")});
-addEventListener("keydown",e=>{if(e.key==="Escape"){for(const s of["shForm","shSet"])$(s).classList.remove("open");closeDet()}});
+for(const s of["shForm","shDet"])$(s).addEventListener("click",e=>{if(e.target.id===s)$(s).classList.remove("open")});
+addEventListener("keydown",e=>{if(e.key==="Escape"){$("shForm").classList.remove("open");closeDet()}});
 $("prefs").innerHTML=PREFS.map(p=>`<option value="${p}">`).join("");
 $("mapSel").onclick=e=>{const b=e.target.closest(".tk");if(b)openDet(b.dataset.id)};
 $("met").onclick=e=>{const b=e.target.closest("[data-m]");if(b){metric=b.dataset.m;drawBoard()}};
@@ -523,7 +652,6 @@ $("addF").onsubmit=async e=>{e.preventDefault();const c=$("fCodeIn").value.trim(
   const {data,error}=await sb.rpc("add_friend",{code:c});$("addMsg").textContent=error?error.message:data;if(!error){$("fCodeIn").value="";loadFriends()}};
 $("shareCode").onclick=async()=>{const t=`湯めぐりログでフレンドになろう！コード：${profile?.friend_code}\n${location.origin+location.pathname}`;
   try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(t);toast("コピーしました")}}catch(e){}};
-$("sX").onclick=()=>$("shSet").classList.remove("open");
 $("sSave").onclick=async()=>{const n=$("sName").value.trim().slice(0,20);if(!n)return;const {error}=await sb.from("profiles").update({name:n}).eq("id",me.id);if(error)toast("保存できませんでした");else{profile.name=n;toast("保存しました")}};
 $("sOut").onclick=async()=>{await sb.auth.signOut();location.reload()};
 
@@ -563,7 +691,7 @@ async function enter(user){
   if(me?.id===user.id)return;me=user;
   $("login").hidden=true;$("login").classList.remove("over");$("app").hidden=false;$("gBar").hidden=true;
   const {data}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();profile=data;
-  render();await migrateGuest();loadVisits();loadAnn();
+  render();await migrateGuest();loadVisits();loadAnn();loadBoard();
 }
 // ---- お知らせ（管理者ページから出したもの。×を押した人には次のお知らせまで出さない）
 async function loadAnn(){
