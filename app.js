@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612221912";
+const APP_V="202612221940";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -117,7 +117,7 @@ const T0=performance.now();let splashOut;const splashDone=new Promise(r=>splashO
 function hideSplash(){
   const sp=$("splash");if(!sp){splashOut();return}
   if(sp.dataset.h)return;sp.dataset.h="1";
-  setTimeout(()=>{sp.classList.add("out");splashOut();setTimeout(()=>sp.remove(),500)},Math.max(0,1900-(performance.now()-T0)));
+  setTimeout(()=>{sp.classList.add("out");splashOut();setTimeout(()=>sp.remove(),500)},Math.max(0,2500-(performance.now()-T0)));
 }
 // ---- 読み込み中（自分の記録・フレンドの記録を取りに行っている間は、0ではなく読み込み中の形を出す）
 let loading=false;
