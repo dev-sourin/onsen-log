@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612221146";
+const APP_V="202612221637";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -456,7 +456,25 @@ function openForm(x){
   selSp=new Set(x?.sp||[]);rate=+x?.rate||0;drawSp();drawRate();$("sug").innerHTML="";$("srcNote").textContent="";$("aiMore").hidden=true;$("sugF").innerHTML="";$("lookNote").textContent="";$("quotaNote").textContent="";
   $("shForm").classList.add("open");if(!x)setTimeout(()=>$("fName").focus(),50);
 }
-function showGeo(){$("geoNote").textContent=geo?`地図の位置：${(+geo.lat).toFixed(3)}, ${(+geo.lng).toFixed(3)}`:"位置がわからない記録は、地図では県の中心に表示されます。"}
+function showGeo(){$("geoNote").textContent=geo?`地図の位置：${(+geo.lat).toFixed(3)}, ${(+geo.lng).toFixed(3)}${geo.src==="gsi"?"（住所から）":""}`:"位置がわからない記録は、地図では県の中心に表示されます。"}
+// ---- 住所から正しい位置を出す（国土地理院の住所検索。AIが出した緯度経度はずれることがあるので、住所があればこちらを使う）
+const prefShort=p=>String(p||"").replace(/[都道府県]$/,"");
+async function gsiGeo(addr,pref){
+  addr=String(addr||"").trim();if(!addr||!/[市区町村郡]|丁目|番地|\d/.test(addr))return null;
+  const ps=prefShort(pref),pf=!ps?"":ps==="北海道"?"北海道":ps==="東京"?"東京都":ps==="京都"||ps==="大阪"?ps+"府":ps+"県";
+  if(ps&&!addr.includes(ps))addr=pf+addr;
+  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+    const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(addr),{signal:c.signal});clearTimeout(t);
+    const a=await r.json();const f=Array.isArray(a)&&a[0];if(!f)return null;
+    const [lng,lat]=f.geometry?.coordinates||[];if(!(lat>20&&lat<46&&lng>122&&lng<154))return null;
+    if(pref&&f.properties?.title&&!f.properties.title.includes(prefShort(pref)))return null;
+    return {lat:+lat.toFixed(6),lng:+lng.toFixed(6),src:"gsi"};
+  }catch(e){return null}
+}
+async function geoFromAddr(force){
+  const g=await gsiGeo($("fAddr").value,$("fPref").value);if(g&&(force||geo?.src!=="gsi")){geo=g;showGeo()}return g;
+}
+$("fAddr").addEventListener("change",()=>geoFromAddr(true));
 const put=(id,v,force)=>{if(v!=null&&v!==""&&(force||!$(id).value))$(id).value=v};
 function fill(o,src,force,note="srcNote"){
   if(o.n)$("fName").value=o.n;put("fPref",o.p,force);put("fCode",o.c,force);put("fFac",o.f,force);
@@ -464,7 +482,8 @@ function fill(o,src,force,note="srcNote"){
   put("fTemp",o.t,force);put("fPh",o.ph,force);put("fSpName",o.sn,force);put("fSrc",o.src,force);put("fAddr",o.ad,force);
   if(o.sn||o.src||o.ad)$("moreD").open=true;
   if(o.an)setAna(o.an,force);
-  if(isFinite(o.la)&&isFinite(o.lo)&&o.la>20&&o.la<46&&o.lo>122&&o.lo<154&&(force||!geo)){geo={lat:+o.la,lng:+o.lo};showGeo()}
+  if(isFinite(o.la)&&isFinite(o.lo)&&o.la>20&&o.la<46&&o.lo>122&&o.lo<154&&(force||!geo)&&geo?.src!=="gsi"){geo={lat:+o.la,lng:+o.lo};showGeo()}
+  if(o.ad)geoFromAddr(true);
   $("sug").innerHTML="";$("sugF").innerHTML="";$(note).innerHTML=src;
 }
 const facO=r=>({n:r.onsen,f:r.facility,p:r.pref,c:r.code,s:r.springs,t:r.temp,ph:r.ph,sn:r.spring_name,src:r.source,ad:r.address,la:r.lat,lo:r.lng,an:r.analysis,os:r.others||[]});
@@ -633,6 +652,7 @@ async function scan(file){
 }
 async function save(e){
   e.preventDefault();
+  if($("fAddr").value.trim()&&geo?.src!=="gsi")await geoFromAddr(true);
   const x={date:$("fDate").value,name:$("fName").value.trim(),pref:$("fPref").value.trim(),code:codes[nkey($("fName").value)]||$("fCode").value.trim().toUpperCase(),fac:$("fFac").value.trim(),sp:[...selSp],temp:$("fTemp").value.trim(),ph:$("fPh").value.trim(),min:$("fMin").value.trim(),rate,memo:$("fMemo").value.trim(),spName:$("fSpName").value.trim(),src:$("fSrc").value.trim(),addr:$("fAddr").value.trim(),lat:geo?geo.lat:null,lng:geo?geo.lng:null,ana:getAna()};
   if(!x.name||!x.date)return;
   readCur();const m0=srcs[0]||{};
@@ -1094,6 +1114,7 @@ let gF=null,mapReady=null,G=null,proj,gRoot,gP,gD,zoom,curK=1,selName=null,cent=
 const pkey=n=>n==="北海道"?n:n.replace(/[都府県]$/,"");
 const loadJS=u=>new Promise((r,j)=>{const e=document.createElement("script");e.src=u;e.onload=r;e.onerror=j;document.head.appendChild(e)});
 function showMap(){
+  setTimeout(fixGeo,800);
   if(!G)$("mapMsg").innerHTML='<span class="spin"></span>地図を読み込み中…';
   if(!mapReady)mapReady=(async()=>{
     await loadJS("https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js");
@@ -1131,6 +1152,23 @@ function toPts(v){
   }).filter(Boolean);
 }
 $("ovl").onchange=async()=>{if($("ovl").checked)await loadAllFriendVisits();drawMap()};
+// 前に保存した自分の記録の位置を、住所から直す（1件ずつ、1回だけ）
+const LS_GEO="geo-gsi-v1";let fixingGeo=false;
+async function fixGeo(){
+  if(fixingGeo||who)return;fixingGeo=true;
+  let done={};try{done=JSON.parse(localStorage.getItem(LS_GEO)||"{}")}catch(e){}
+  const todo=visits.filter(x=>x.addr&&!done[x.id]).slice(0,40);let changed=0;
+  for(const x of todo){
+    const g=await gsiGeo(x.addr,x.pref);done[x.id]=1;
+    if(g&&(x.lat==null||Math.hypot((g.lat-x.lat)*111,(g.lng-x.lng)*91)>0.3)){
+      x.lat=g.lat;x.lng=g.lng;changed++;
+      if(guest())gStore();else if(!String(x.id).startsWith("local-"))await sb.from("visits").update({lat:g.lat,lng:g.lng}).eq("id",x.id);
+    }
+    await new Promise(r=>setTimeout(r,150));
+  }
+  try{localStorage.setItem(LS_GEO,JSON.stringify(done))}catch(e){}
+  fixingGeo=false;if(changed){drawMap();toast(`${changed}件の記録の地図の位置を、住所から直しました`)}
+}
 function drawMap(){
   if(!G||!proj)return;
   $("ovlL").hidden=!!who||!board.some(r=>!r.is_me&&r.shares);
