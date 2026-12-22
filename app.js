@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612221637";
+const APP_V="202612221912";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -458,7 +458,7 @@ function openForm(x){
 }
 function showGeo(){$("geoNote").textContent=geo?`地図の位置：${(+geo.lat).toFixed(3)}, ${(+geo.lng).toFixed(3)}${geo.src==="gsi"?"（住所から）":""}`:"位置がわからない記録は、地図では県の中心に表示されます。"}
 // ---- 住所から正しい位置を出す（国土地理院の住所検索。AIが出した緯度経度はずれることがあるので、住所があればこちらを使う）
-const prefShort=p=>String(p||"").replace(/[都道府県]$/,"");
+const prefShort=p=>{const t=String(p||"").trim();return t==="北海道"||t==="北海"?"北海道":t.replace(/[都府県]$/,"")};
 async function gsiGeo(addr,pref){
   addr=String(addr||"").trim();if(!addr||!/[市区町村郡]|丁目|番地|\d/.test(addr))return null;
   const ps=prefShort(pref),pf=!ps?"":ps==="北海道"?"北海道":ps==="東京"?"東京都":ps==="京都"||ps==="大阪"?ps+"府":ps+"県";

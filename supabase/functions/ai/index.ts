@@ -60,6 +60,23 @@ function clean(r: any) {
   };
 }
 // 同じ施設のほかの源泉（2本目以降）。値が何もないものは捨てる
+// 住所から位置を出す（国土地理院の住所検索）。AIの緯度経度は推測でずれるので、住所が取れたらこちらを使う
+async function gsiGeo(addr: string, pref?: string) {
+  addr = (addr || "").trim();
+  if (!addr || !/[市区町村郡]|丁目|番地|\d/.test(addr)) return null;
+  const ps = (pref || "").replace(/(都|府|県)$/, "").replace(/^北海$/, "北海道");
+  const pf = !ps ? "" : ps === "北海道" ? "北海道" : ps === "東京" ? "東京都" : (ps === "京都" || ps === "大阪") ? ps + "府" : ps + "県";
+  if (ps && !addr.includes(ps)) addr = pf + addr;
+  try {
+    const res = await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + encodeURIComponent(addr), { signal: AbortSignal.timeout(5000) });
+    const a = await res.json(); const f = Array.isArray(a) ? a[0] : null; if (!f) return null;
+    const [lng, lat] = f.geometry?.coordinates || [];
+    if (!(lat > 20 && lat < 46 && lng > 122 && lng < 154)) return null;
+    if (ps && f.properties?.title && !String(f.properties.title).includes(ps)) return null;
+    return { lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6) };
+  } catch { return null; }
+}
+
 function cleanOthers(a: any) {
   return (Array.isArray(a) ? a : []).slice(0, 8).map((o: any) => ({
     source: str(o?.source), spring_name: str(o?.springName ?? o?.spring_name),
@@ -344,6 +361,7 @@ async function handle(req: Request, input: any, ctx: Ctx): Promise<Response> {
         ? `日本の温泉施設「${facility}」${onsen ? `（温泉地：${onsen}）` : ""}について、施設の公式サイトや掲示されている温泉分析書（成分表）の値を調べ、JSONだけを返してください。形式: {"name":"温泉地名","facility":"施設の正式名","pref":"都道府県名（県・府・都は付けない）","yomi":"温泉地名のよみ（ひらがな）","springName":"分析書の泉質名","springs":[],"source":"源泉名","temp":"分析書の源泉温度（数字のみ）","ph":"分析書のpH値（数字のみ）","address":"住所","lat":35.123,"lng":139.123,"note":"30字以内の特徴",${ANA},"others":[{"source":"2本目以降の源泉名","springName":"泉質名","springs":[],"temp":"源泉温度","ph":"pH"}],"sources":[{"title":"","url":""}]}。${CLS}${ANA_NOTE}この施設で使っている源泉が複数あるときは、主な1つを上の項目に、残りをすべて others に1つずつ入れること（1つだけなら others は空配列）。分析書の値が見つからない項目は空文字にし、推測や温泉地の一般的な値で埋めないこと。lat・lngは施設の緯度経度の数値（例の値は使わない）で、わからなければnull。`
         : `日本の温泉地「${onsen}」の基本情報を調べ、JSONだけを返してください。形式: {"name":"正式な温泉地名","pref":"都道府県名（県・府・都は付けない）","yomi":"温泉地名のよみ（ひらがな）","springs":[],"temp":"源泉温度の目安（例: 約55 / 約40〜90）","ph":"pHの目安（数字のみ）","lat":35.123,"lng":139.123,"note":"30字以内の特徴","sources":[{"title":"","url":""}]}。${CLS}lat・lngは温泉街の緯度経度の数値（例の値は使わない）で、わからなければnull。わからない項目は空文字か空配列にし、推測で埋めないこと。`;
       const r = clean(await claude(prompt, true, ctx, facility ? `${facility}${onsen ? "（" + onsen + "）" : ""}` : onsen));
+      if (r.address) { const g = await gsiGeo(r.address, r.pref); if (g) { r.lat = g.lat; r.lng = g.lng; } }
       const oname = r.onsen || onsen;
       if (oname) { try { r.code = (await assignCodes(db, [{ name: oname, yomi: r.yomi }]))[norm(oname)] || ""; } catch { /* 略号が付かなくても続ける */ } }
       const found = facility ? !!(r.springs.length || r.spring_name || r.ph || r.temp) : !!(r.springs.length || r.temp || r.ph || r.pref || r.lat);
@@ -390,7 +408,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const input = await req.json().catch(() => ({}));
-  const ctx: Ctx = { trace: ["関数の版 2026-12-21f"], step: () => {} };
+  const ctx: Ctx = { trace: ["関数の版 2026-12-22a"], step: () => {} };
   if (!input.stream) return await handle(req, input, ctx);
   // stream: 途中経過を1行ずつ送り、最後に結果（final）を送る
   const enc = new TextEncoder();
