@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612220226">
+<link rel="stylesheet" href="styles.css?v=202612221146">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#0d3b3e;color:#eef7f6;transition:opacity .45s ease,visibility .45s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -180,6 +180,7 @@
 <button type="button" class="lrow" id="sPts"><span>ポイントとプラン</span><small id="sPtsV"></small></button>
 </div>
 <h3 class="sh3">そのほか</h3>
+<button type="button" class="lrow" id="sTut"><span>使い方をもう一度見る</span></button>
 <button type="button" class="lrow" id="sCopyUrl"><span>アプリのURLをコピー</span><small>友だちに送るときに</small></button>
 <a class="lrow" href="tokushoho.html"><span>特定商取引法に基づく表記</span></a>
 <a class="lrow" id="sAdmin" href="admin.html" hidden><span>管理者ページ</span></a>
@@ -262,6 +263,38 @@
 <ol class="ts-steps" id="tsSteps"></ol>
 <button type="button" class="ts-sub ts-skip" id="tsSkip">このまま使う</button>
 </div></div>
+<div class="tut" id="tut" hidden role="dialog" aria-modal="true" aria-label="湯めぐりログの使い方">
+<button type="button" class="tut-skip" id="tutSkip">スキップ</button>
+<div class="tut-track" id="tutTrack">
+<section class="tut-s">
+<div class="tut-art"><div class="tpp"><span class="tst c" style="--k:#c9452f;--r:-10deg;left:22px;top:26px"><b>KSZ</b><i>草津温泉</i></span><span class="tst r" style="--k:#2f74b5;--r:8deg;right:20px;top:58px"><b>DGO</b><i>道後温泉</i></span><span class="tst o" style="--k:#a8862a;--r:-5deg;left:52px;top:150px"><b>NBT</b><i>登別温泉</i></span></div></div>
+<p class="tut-k">ようこそ</p><h2>入った温泉を、<br>泉質まで残すアプリ</h2>
+<p>湯めぐりログは、温泉好きのための記録帳です。入った温泉が、パスポートのスタンプのようにたまっていきます。</p>
+</section>
+<section class="tut-s">
+<div class="tut-art"><div class="tcard"><span class="tliq"></span><div class="tcb"><b class="n">KSZ</b><div><strong>草津温泉</strong><small>群馬・大滝乃湯</small></div></div><div class="tch"><span style="--c:#f07a66">酸性泉</span><span style="--c:#f0d354">硫黄泉</span></div><div class="tmx"><span>源泉<b class="n">50℃</b></span><span>pH<b class="n">2.1</b></span><span>液性<b>酸性</b></span></div></div><span class="tai">AIが入力</span></div>
+<p class="tut-k">記録する</p><h2>温泉名を入れるだけ</h2>
+<p>右下の<b>＋</b>から記録します。泉質・源泉温度・pHは、AIが分析書を調べて入れてくれます。分析書を撮って読み取ることもできます。</p>
+</section>
+<section class="tut-s">
+<div class="tut-art"><div class="tdots"><i style="background:#7fc4e6"></i><i style="background:#4f93d6"></i><i style="background:#8fd3a6"></i><i></i><i></i><i style="background:#d98a5b"></i><i style="background:#f07a66"></i><i></i><i style="background:#f0d354"></i><i></i></div><p class="tcount"><b class="n">6</b>/10 泉質</p></div>
+<p class="tut-k">振り返る</p><h2>泉質を集めよう</h2>
+<p><b>ログ</b>では地域・泉質・温度で並べ替えや検索、<b>地図</b>では都道府県の制覇、<b>パスポート</b>では10種の泉質コレクションや記録が見られます。</p>
+</section>
+<section class="tut-s">
+<div class="tut-art"><div class="tfr"><span class="tav" style="--h:12">は</span><span class="tav" style="--h:200">じ</span><span class="tav" style="--h:290">ゆ</span></div><div class="tlike"><span>♨</span><b class="n">3</b></div></div>
+<p class="tut-k">みんなと</p><h2>フレンドと見せ合う</h2>
+<p>フレンドコードでつながると、お互いの記録が流れてきます。♨で応援したり、記録や1年のまとめをインスタのストーリーで共有したりできます。</p>
+</section>
+<section class="tut-s">
+<div class="tut-art"><svg class="tlogo" viewBox="0 0 512 512" aria-hidden="true"><g fill="none" stroke="#eef7f6" stroke-width="30" stroke-linecap="round"><path d="M186 96c-30 40 30 64 0 112"/><path d="M256 76c-30 46 30 72 0 128"/><path d="M326 96c-30 40 30 64 0 112"/><path d="M110 268c0 92 66 148 146 148s146-56 146-148"/></g><circle cx="256" cy="300" r="22" fill="#e8543a"/></svg></div>
+<p class="tut-k">はじめよう</p><h2>ログインなしで<br>すぐ使えます</h2>
+<p>記録はこの端末に保存されます。Googleでログインすると、機種変更しても残り、AIでの入力やフレンドも使えるようになります。</p>
+<div class="tut-go"><button type="button" class="save" id="tutStart">さっそく記録する</button><button type="button" class="tut-sub" id="tutLogin">Googleでログイン</button></div>
+</section>
+</div>
+<div class="tut-nav"><div class="tut-dots" id="tutDots" aria-hidden="true"></div><button type="button" class="tut-next" id="tutNext">次へ</button></div>
+</div>
 <div class="a2hs" id="a2hs" hidden role="dialog" aria-modal="true" aria-labelledby="a2hsT"><div class="a2hs-card">
 <img src="icon-192.png" alt="" width="64" height="64">
 <h2 id="a2hsT">ホーム画面に追加して<br>アプリとして使えます</h2>
@@ -269,6 +302,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612220226"></script>
+<script type="module" src="app.js?v=202612221146"></script>
 </body>
 </html>

@@ -574,3 +574,48 @@ a.ts-sub{text-align:center;min-height:44px;display:flex;align-items:center;justi
 .ts-or::before,.ts-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.2)}
 .ts-copy{min-height:52px;border-radius:14px;background:rgba(255,255,255,.14);color:#eef7f6;font-size:17px;font-weight:800;border:1px solid rgba(255,255,255,.25)}
 .ts-copy.ok{background:#2d9b6a;border-color:#2d9b6a}
+/* はじめてのチュートリアル */
+.tut{position:fixed;inset:0;z-index:60;background:linear-gradient(180deg,#0a2c2e,#0f4a4c);color:#eef7f6;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 calc(16px + env(safe-area-inset-bottom))}
+.tut-skip{align-self:flex-end;min-height:44px;padding:0 20px;color:#9cc6c1;font-weight:700;font-size:15px}
+.tut-track{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.tut-track::-webkit-scrollbar{display:none}
+.tut-s{flex:0 0 100%;scroll-snap-align:center;box-sizing:border-box;padding:8px 32px 0;display:flex;flex-direction:column;justify-content:center;max-width:100vw}
+.tut-s h2{font-size:30px;line-height:1.3;font-weight:900;margin:6px 0 14px}
+.tut-s p{font-size:16px;line-height:1.75;color:#cfe7e4;margin:0}
+.tut-s p b{color:#fff}
+.tut-k{font-size:13px!important;font-weight:800;letter-spacing:.14em;color:#9fe3da!important}
+.tut-art{position:relative;height:250px;display:flex;align-items:center;justify-content:center;margin-bottom:22px}
+.tut-nav{display:flex;align-items:center;justify-content:space-between;padding:12px 24px 0}
+.tut-dots{display:flex;gap:8px}
+.tut-dots i{width:8px;height:8px;border-radius:4px;background:rgba(238,247,246,.25);transition:width .25s,background .25s}
+.tut-dots i.on{width:22px;background:#9fe3da}
+.tut-next{min-height:52px;min-width:120px;padding:0 24px;border-radius:26px;background:#eef7f6;color:#0d3b3e;font-weight:900;font-size:16px}
+.tut-go{display:flex;flex-direction:column;gap:10px;margin-top:22px}
+.tut-go .save{margin:0}
+.tut-sub{min-height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.3);color:#eef7f6;font-weight:800}
+/* 絵 */
+.tpp{position:relative;width:250px;height:240px;border-radius:16px;background:#f4efe2;box-shadow:0 20px 50px rgba(0,0,0,.35);overflow:hidden}
+.tpp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 27px,rgba(13,59,62,.07) 27px 28px)}
+.tst{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--k);border:3px solid var(--k);transform:rotate(var(--r));mix-blend-mode:multiply;opacity:.88}
+.tst b{font:800 26px/1 Inter,Arial,sans-serif}.tst i{font:700 10px/1.3 "Zen Kaku Gothic New",sans-serif;font-style:normal;margin-top:3px}
+.tst.c{width:96px;height:96px;border-radius:50%}.tst.r{width:104px;height:80px;border-radius:12px}.tst.o{width:112px;height:84px;border-radius:50%}
+.tcard{width:270px;border-radius:20px;background:#fff;color:#121719;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.tliq{display:block;height:22px;background:linear-gradient(180deg,rgba(255,255,255,.35),transparent),linear-gradient(90deg,#f07a66,#f0d354);-webkit-mask:radial-gradient(60px 14px at 50% 0,#000 98%,transparent) 0 0/120px 100% repeat-x,linear-gradient(#000 0 0) 0 0/100% 60% no-repeat;mask:radial-gradient(60px 14px at 50% 0,#000 98%,transparent) 0 0/120px 100% repeat-x,linear-gradient(#000 0 0) 0 0/100% 60% no-repeat}
+.tcb{display:flex;align-items:center;gap:12px;padding:8px 16px 0}
+.tcb b{font-size:34px;font-weight:800}.tcb strong{display:block;font-size:18px;font-weight:900}.tcb small{color:#5b676b;font-size:12px}
+.tch{display:flex;gap:6px;padding:8px 16px}
+.tch span{font-size:12px;font-weight:800;border-radius:99px;padding:2px 10px;background:color-mix(in srgb,var(--c) 28%,#fff)}
+.tmx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px dashed #dcd8cf;margin:0 16px;padding:8px 0 14px;font-size:11px;color:#5b676b}
+.tmx b{display:block;font-size:17px;color:#121719}
+.tai{position:absolute;right:18px;top:20px;background:#e8543a;color:#fff;font-size:13px;font-weight:900;padding:6px 12px;border-radius:99px;box-shadow:0 8px 20px rgba(0,0,0,.25);transform:rotate(6deg)}
+.tdots{display:grid;grid-template-columns:repeat(5,44px);gap:14px}
+.tdots i{width:44px;height:44px;border-radius:50%;border:3px dashed rgba(255,255,255,.3);box-sizing:border-box}
+.tdots i[style]{border:0}
+.tcount{position:absolute;bottom:4px;font-size:15px!important;color:#cfe7e4}.tcount b{font-size:28px;color:#f0d354}
+.tfr{display:flex}
+.tav{width:72px;height:72px;border-radius:50%;background:hsl(var(--h) 45% 46%);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;border:4px solid #0d3b3e;margin-left:-14px}
+.tlike{position:absolute;bottom:34px;right:calc(50% - 120px);display:flex;align-items:center;gap:6px;background:#eef7f6;color:#e8543a;border-radius:99px;padding:8px 16px;font-size:22px;font-weight:900;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.tlike b{font-size:18px}
+.tlogo{width:150px;height:150px}
+@media (max-height:700px){.tut-art{height:190px;transform:scale(.82)}.tut-s h2{font-size:26px}}
+.tut-next:focus:not(:focus-visible){outline:none}

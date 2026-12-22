@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612220226";
+const APP_V="202612221146";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -1284,6 +1284,7 @@ async function boot(){
 }
 boot();
 
+let afterTut=null;
 // ---- アプリの中のブラウザ（インスタ・LINEなど）で開いたら、Safari／Chromeへ案内
 // URLのコピーはどのアプリの中でも動くように、クリップボードの機能が使えないときは昔ながらの方法でコピーする
 async function copyText(t){
@@ -1322,9 +1323,30 @@ async function copyText(t){
   if(!ios)return;
   let seen=false;try{seen=localStorage.getItem("a2hs-seen")==="1"}catch(e){}
   if(seen)return;
+  afterTut=()=>{
   $("a2hsBody").innerHTML=`<ol><li>画面下の<b>共有ボタン</b>（四角から矢印が上に出たマーク）を押す。見当たらないときは「…」を押すと出てきます</li><li>メニューを下へ送って<b>「ホーム画面に追加」</b>を押す</li><li>右上の<b>「追加」</b>を押す</li></ol><p>ホーム画面にできた「湯めぐり」のアイコンから開くと、アプリのように全画面で使えます。</p>`;
   $("a2hs").hidden=false;
   $("a2hsX").onclick=()=>{$("a2hs").hidden=true;try{localStorage.setItem("a2hs-seen","1")}catch(e){}};
   $("a2hsLater").onclick=()=>{$("a2hs").hidden=true};
+  };
+  if(tutDone())afterTut();
 })();
+// ---- 初めて開いたときのチュートリアル（横にめくる5枚）
+function tutDone(){try{return localStorage.getItem("tut-done")==="1"}catch(e){return true}}
+function openTut(){
+  const tr=$("tutTrack"),n=tr.children.length;
+  $("tutDots").innerHTML="<i></i>".repeat(n);
+  const at=()=>Math.round(tr.scrollLeft/tr.clientWidth);
+  const sync=()=>{const i=at();[...$("tutDots").children].forEach((d,j)=>d.classList.toggle("on",j===i));$("tutNext").textContent=i>=n-1?"はじめる":"次へ";$("tutSkip").hidden=i>=n-1};
+  tr.onscroll=()=>requestAnimationFrame(sync);
+  $("tutNext").onclick=()=>{const i=at();if(i>=n-1)closeTut();else tr.scrollTo({left:(i+1)*tr.clientWidth,behavior:RM.matches?"auto":"smooth"})};
+  $("tutSkip").onclick=()=>closeTut();
+  $("tutStart").onclick=()=>{closeTut();setTab("log");openForm()};
+  $("tutLogin").hidden=!guest();$("tutLogin").onclick=()=>{closeTut();askLogin("Googleでログインすると、記録が機種変更しても残り、AIでの入力やフレンドも使えます。")};
+  $("tut").hidden=false;tr.scrollLeft=0;sync();$("tutNext").focus();
+}
+function closeTut(){$("tut").hidden=true;try{localStorage.setItem("tut-done","1")}catch(e){}if(afterTut){const f=afterTut;afterTut=null;f()}}
+$("sTut").onclick=()=>openTut();
+// 起動のアニメーションが終わってから出す（アプリ内ブラウザの案内が出ているときは出さない）
+splashDone.then(()=>setTimeout(()=>{if(!tutDone()&&$("toSafari").hidden)openTut()},500));
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
