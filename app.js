@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612221947";
+const APP_V="202612221952";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -171,6 +171,7 @@ function render(){
   $("bigL").textContent=who?`回の入湯（${who.name}さん）`:"回の入湯";$("tAdd").hidden=!!who;
   if(loading){drawLoading();drawWho();return}
   $("hero").classList.remove("ld");
+  if(tab==="pass"&&pt==="stp")drawStamps();
   const all=shown(),v=inYear(all),s=stats(v);
   const yrs=[...new Set(all.map(x=>x.date.slice(0,4)))].sort().reverse();
   if(year!=="all"&&!yrs.includes(year))year="all";
@@ -371,10 +372,64 @@ function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べ�
 // パスポートの中の「分析」「ポイント」「設定」
 function setPT(k){
   pt=k;document.querySelectorAll("#ptabs [data-pt]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pt===k)));
-  $("pass").hidden=k!=="ana";$("pShare").hidden=k!=="ana"||!!who||!shown().length;$("pPts").hidden=k!=="pts";$("pSet").hidden=k!=="set";
+  $("pass").hidden=k!=="ana";$("pShare").hidden=k!=="ana"||!!who||!shown().length;$("pPts").hidden=k!=="pts";$("pSet").hidden=k!=="set";$("pStp").hidden=k!=="stp";
   // 分析以外は自分のことなので、フレンドを見ていたら自分に戻す
   if(k!=="ana"&&who)setWho(null);
-  if(k==="set")fillSet();if(k==="pts")fillPts();heroMode();
+  if(k==="set")fillSet();if(k==="pts")fillPts();if(k==="stp")drawStamps();heroMode();
+}
+// ---- スタンプ帳：行った温泉地ごとに1つ、泉質の色のインクで押す
+const STP_SEEN="stamp-seen";
+function inkCol(h,f=.74){const n=parseInt(h.slice(1),16);const c=[n>>16,n>>8&255,n&255].map(v=>Math.round(v*f));return "#"+c.map(v=>v.toString(16).padStart(2,"0")).join("")}
+function hashS(t){let h=2166136261;for(const ch of t){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function stampSvg(g,i){
+  const id="sp"+i,h=hashS(g.key),shape=h%3,cs=(g.cols.length?g.cols:["#7a9a98","#5f7f86"]).map(c=>inkCol(c));
+  const stops=(cs.length>1?cs:[cs[0],inkCol(cs[0],.85)]).map((c,j,a)=>`<stop offset="${(j/(a.length-1)).toFixed(2)}" stop-color="${c}"/>`).join("");
+  const code=esc(g.code),nm=esc(g.name.replace(/温泉郷?$/,"")+"温泉"),pf=esc(g.pref||""),dt=g.first.replace(/-/g,".");
+  const nmS=Math.min(8,64/Math.max(4,[...nm].length)*1.05).toFixed(1);
+  const wide=/[^\x00-\x7f]/.test(g.code),cz=k=>wide?Math.round(k*.8):k;
+  if(shape===0){
+    const arc=(r,a0,a1,sw)=>{const P=a=>[60+r*Math.cos(a*Math.PI/180),60+r*Math.sin(a*Math.PI/180)].map(v=>v.toFixed(1)).join(" ");return `M${P(a0)}A${r} ${r} 0 0 ${sw} ${P(a1)}`};
+    return `<svg viewBox="0 0 120 120"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient><path id="${id}t" d="${arc(37,200,340,1)}"/><path id="${id}b" d="${arc(45,160,20,0)}"/></defs>
+<g fill="none" stroke="url(#${id})"><circle cx="60" cy="60" r="57" stroke-width="3"/><circle cx="60" cy="60" r="51" stroke-width="1"/><circle cx="60" cy="60" r="31" stroke-width="1"/></g>
+<g fill="url(#${id})"><circle cx="15" cy="60" r="1.6"/><circle cx="105" cy="60" r="1.6"/><text class="jp" font-size="7.4" letter-spacing="1.5"><textPath href="#${id}t" startOffset="50%" text-anchor="middle">${pf||"ONSEN"}</textPath></text><text font-size="7" font-weight="700" letter-spacing="1.2"><textPath href="#${id}b" startOffset="50%" text-anchor="middle">${dt}</textPath></text>
+<text x="60" y="63" text-anchor="middle" font-size="${cz(21)}" font-weight="800">${code}</text><text class="jp" x="60" y="76" text-anchor="middle" font-size="${Math.min(+nmS,7.5)}">${nm}</text></g></svg>`;
+  }
+  if(shape===1)return `<svg viewBox="0 0 136 100"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient></defs>
+<g fill="none" stroke="url(#${id})"><rect x="2" y="2" width="132" height="96" rx="12" stroke-width="3"/><rect x="8" y="8" width="120" height="84" rx="7" stroke-width="1"/><path d="M8 27h120M8 75h120" stroke-width="1"/></g>
+<g fill="url(#${id})" text-anchor="middle"><text class="jp" x="68" y="21" font-size="8" letter-spacing="2">${pf||"ONSEN"}</text><text x="68" y="55" font-size="${cz(25)}" font-weight="800">${code}</text><text class="jp" x="68" y="68" font-size="${nmS}">${nm}</text><text x="68" y="86.5" font-size="7.5" font-weight="700" letter-spacing="1.6">${dt}</text></g></svg>`;
+  return `<svg viewBox="0 0 150 110"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0">${stops}</linearGradient></defs>
+<g fill="none" stroke="url(#${id})"><ellipse cx="75" cy="55" rx="72" ry="52" stroke-width="3"/><ellipse cx="75" cy="55" rx="65" ry="45" stroke-width="1"/><path d="M40 38h70M40 78h70" stroke-width="1"/></g>
+<g fill="url(#${id})" text-anchor="middle"><text class="jp" x="75" y="32" font-size="7.6" letter-spacing="2">${pf||"ONSEN"}</text><text x="75" y="60" font-size="${cz(24)}" font-weight="800">${code}</text><text class="jp" x="75" y="71" font-size="${nmS}">${nm}</text><text x="75" y="91" font-size="7" font-weight="700" letter-spacing="1.4">${dt}</text></g></svg>`;
+}
+function stampGroups(){
+  const m=new Map();
+  for(const x of visits){const k=nkey(x.name);if(!k)continue;
+    let g=m.get(k);if(!g){g={key:k,code:x.code,name:x.name,pref:x.pref,first:x.date,last:x.date,lastId:x.id,n:0,sp:new Set()};m.set(k,g)}
+    g.n++;if(x.date<g.first)g.first=x.date;if(x.date>=g.last){g.last=x.date;g.lastId=x.id}
+    if(!g.pref&&x.pref)g.pref=x.pref;
+    (x.sp||[]).concat(...(x.others||[]).map(o=>o.springs||[])).forEach(k=>SC[k]&&g.sp.add(k));}
+  return [...m.values()].sort((a,b)=>a.first.localeCompare(b.first)).map(g=>({...g,code:codes[g.key]||g.code||g.name.replace(/温泉郷?$/,"").slice(0,2),cols:SP.filter(s=>g.sp.has(s[0])).map(s=>s[1])}));
+}
+function drawStamps(){
+  const el=$("pStp"),gs=stampGroups();
+  if(!gs.length){el.innerHTML=`<div class="stp-empty"><b>まだスタンプがありません</b><p>温泉を記録すると、その温泉地のスタンプがここに押されます。インクの色は泉質の色です。</p></div>`;return}
+  let seen;try{seen=new Set(JSON.parse(localStorage.getItem(STP_SEEN)||"[]"))}catch(e){seen=new Set()}
+  const first=!localStorage.getItem(STP_SEEN);
+  const per=6,pages=[];for(let i=0;i<gs.length;i+=per)pages.push(gs.slice(i,i+per));
+  const yrs=new Set(gs.map(g=>g.first.slice(0,4)));
+  let nNew=0;
+  el.innerHTML=`<div class="stp-sum"><span><b class="n">${gs.length}</b>温泉地</span><span><b class="n">${new Set(gs.map(g=>g.pref).filter(Boolean)).size}</b>都道府県</span><span><b class="n">${visits.length}</b>回</span></div>
+<div class="stp-book" id="stpBook">${pages.map((pg,pi)=>`<div class="stp-pg"><div class="stp-hd"><b>ONSEN PASSPORT</b><span class="n">${String(pi+1).padStart(2,"0")}</span></div><div class="stp-rule"></div><div class="stp-grid">${pg.map((g,j)=>{
+    const i=pi*per+j,h=hashS(g.key),r=((h>>3)%9-4),dx=((h>>8)%9-4),dy=((h>>12)%7-3),isNew=!first&&!seen.has(g.key);
+    const d=isNew?(.25+nNew++*.35):0;
+    return `<button class="stp${isNew?" new":""}" data-id="${esc(g.lastId)}" style="--r:${r}deg;--dx:${dx}px;--dy:${dy}px;--d:${d}s" aria-label="${esc(g.name)} ${g.n}回">${stampSvg(g,i)}${g.n>1?`<i class="stp-n n">×${g.n}</i>`:""}</button>`}).join("")}</div></div>`).join("")}</div>
+${pages.length>1?`<div class="stp-dots">${pages.map((_,i)=>`<i${i?"":' class="on"'}></i>`).join("")}</div>`:""}
+<p class="stp-note">インクの色はその温泉地で記録した泉質の色です。スタンプを押すと最新の記録を開きます。</p>`;
+  localStorage.setItem(STP_SEEN,JSON.stringify(gs.map(g=>g.key)));
+  const bk=$("stpBook");
+  if(nNew){const pi=Math.floor(gs.findIndex(g=>!seen.has(g.key))/per);requestAnimationFrame(()=>bk.scrollTo({left:pi*bk.clientWidth}))}
+  bk.onscroll=()=>{const i=Math.round(bk.scrollLeft/bk.clientWidth);el.querySelectorAll(".stp-dots i").forEach((d,j)=>d.classList.toggle("on",i===j))};
+  bk.onclick=e=>{const b=e.target.closest(".stp[data-id]");if(b)openDet(b.dataset.id)};
 }
 $("ptabs").onclick=e=>{const b=e.target.closest("[data-pt]");if(b)setPT(b.dataset.pt)};
 
