@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612300030";
+const APP_V="202612300034";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -842,23 +842,30 @@ async function storyMap(v,label){
   const boxes=pts.map(p=>[p.x-p.r-4,p.y-p.r-4,p.x+p.r+4,p.y+p.r+4]);
   const segs=[];
   const segX=(a,b)=>{const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a[0],a[1],b[0])!==o(a[0],a[1],b[1])&&o(b[0],b[1],a[0])!==o(b[0],b[1],a[1])};
-  const hit=b=>b[0]<20||b[2]>1060||b[1]<340||b[3]>1500||boxes.some(o=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3]));
-  // 都道府県の名前（行ったところ）の位置
+  boxes.push([60,350,340,760]);  // 左上の数字
+  const hit=b=>b[0]<16||b[2]>1064||b[1]<340||b[3]>1500||boxes.some(o=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3]));
+  // 温泉地の札を先に置く（混んでいる所から）。札どうし・点・県名とは重ならず、線どうしは交わらない
+  const near=p=>pts.filter(q=>Math.hypot(q.x-p.x,q.y-p.y)<160).length;
+  const cand=[];for(let d=18;d<=560;d+=22)for(let k=0;k<24;k++){const t=[0,180,30,150,-30,-150,60,120,-60,-120,90,-90,15,165,-15,-165,45,135,-45,-135,75,105,-75,-105][k]*Math.PI/180;cand.push([d,Math.cos(t),Math.sin(t)])}
+  const tags=[];
+  for(const p of pts.slice().sort((a,b)=>near(b)-near(a)||b.L.length-a.L.length)){
+    let pl=null;
+    for(const [fs,cs2] of [[30,22],[25,19]]){
+      g.font=`800 ${fs}px ${ZEN}`;const wn=g.measureText(p.nm).width;g.font=`800 ${cs2}px ${INT}`;const wc=g.measureText(p.code).width;
+      const W=wn+wc+(fs>28?46:38),H=fs>28?50:42;
+      for(const [d,ux,uy] of cand){const ax=p.x+ux*(p.r+d),ay=p.y+uy*(p.r+d);
+        const x0=ux>.35?ax:ux<-.35?ax-W:ax-W/2,y0=uy>.35&&Math.abs(ux)<=.35?ay:uy<-.35&&Math.abs(ux)<=.35?ay-H:ay-H/2,b=[x0,y0,x0+W,y0+H];
+        if(hit(b))continue;
+        const ex2=Math.max(b[0],Math.min(p.x,b[2])),ey2=Math.max(b[1],Math.min(p.y,b[3])),sg=[[p.x,p.y],[ex2,ey2]];
+        if(segs.some(q=>segX(sg,q)))continue;
+        pl={p,b,cy:y0+H/2,wc,sg,fs,cs:cs2};break}
+      if(pl)break}
+    if(!pl)continue;boxes.push(pl.b);segs.push(pl.sg);tags.push(pl)}
+  // 都道府県の名前（行ったところ）：空いている所にだけ
   const prefL=[];
   for(const f of feats){const k=pkey(f.properties.name);if(!(k in pc))continue;let [x,y]=cpath.centroid(f);if(!isFinite(x))continue;
     const t=f.properties.name;g.font=`900 34px ${ZEN}`;const w=g.measureText(t).width;
-    for(const [dx,dy] of [[0,0],[0,44],[0,-44],[60,0],[-60,0],[0,80],[0,-80]]){const b=[x+dx-w/2-6,y+dy-22,x+dx+w/2+6,y+dy+22];if(!hit(b)){boxes.push(b);prefL.push([t,x+dx,y+dy]);break}}}
-  // 温泉地の札の位置（線は札・県名の下を通るので、線どうしが交わらないことだけ見る）
-  const dirs=[[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1],[0,-1.4],[0,1.4],[2,0],[-2,0],[2,-1.5],[-2,1.5]],tags=[];
-  for(const p of pts.slice().sort((a,b)=>b.L.length-a.L.length)){
-    g.font=`800 30px ${ZEN}`;const wn=g.measureText(p.nm).width;g.font=`800 22px ${INT}`;const wc=g.measureText(p.code).width;
-    const W=wn+wc+46,H=50;let pl=null;
-    for(const ex of [0,50,100,150])for(const [ux,uy] of dirs){if(pl)break;const d=p.r+30+ex;const cx=p.x+ux*d+(ux>0?W/2:ux<0?-W/2:0),cy=p.y+uy*(p.r+26+ex*.8);const b=[cx-W/2,cy-H/2,cx+W/2,cy+H/2];
-      if(hit(b))continue;
-      const ex2=Math.max(b[0],Math.min(p.x,b[2])),ey2=Math.max(b[1],Math.min(p.y,b[3])),sg=[[p.x,p.y],[ex2,ey2]];
-      if(segs.some(q=>segX(sg,q)))continue;
-      pl={p,b,cy,wc,sg}}
-    if(!pl)continue;boxes.push(pl.b);segs.push(pl.sg);tags.push(pl)}
+    for(const [dx,dy] of [[0,0],[0,44],[0,-44],[60,0],[-60,0],[0,80],[0,-80],[90,40],[-90,40],[90,-40],[-90,-40]]){const b=[x+dx-w/2-6,y+dy-22,x+dx+w/2+6,y+dy+22];if(!hit(b)){boxes.push(b);prefL.push([t,x+dx,y+dy]);break}}}
   // 描く順：線 → 点 → 県名 → 札
   g.lineCap="round";for(const t of tags){g.beginPath();g.moveTo(...t.sg[0]);g.lineTo(...t.sg[1]);g.strokeStyle="rgba(255,255,255,0.8)";g.lineWidth=2.5;g.stroke()}
   for(const p of pts){const r=p.r;
@@ -867,10 +874,10 @@ async function storyMap(v,label){
     g.beginPath();g.arc(p.x,p.y,r,0,7);g.fillStyle=lg;g.fill();g.lineWidth=5;g.strokeStyle="#fff";g.stroke()}
   g.textBaseline="middle";g.lineJoin="round";g.textAlign="center";g.font=`900 34px ${ZEN}`;
   for(const [t,x,y] of prefL){g.lineWidth=10;g.strokeStyle="rgba(6,34,36,0.92)";g.strokeText(t,x,y);g.fillStyle="#fff";g.fillText(t,x,y)}
-  for(const {p,b,cy,wc} of tags){
-    g.beginPath();g.roundRect(b[0],b[1],b[2]-b[0],b[3]-b[1],25);g.fillStyle="rgba(6,34,36,0.92)";g.fill();g.lineWidth=2;g.strokeStyle=p.cols[0];g.stroke();
-    g.textAlign="left";g.fillStyle=p.cols[0];g.font=`800 22px ${INT}`;g.fillText(p.code,b[0]+18,cy+1);
-    g.fillStyle="#fff";g.font=`800 30px ${ZEN}`;g.fillText(p.nm,b[0]+28+wc,cy+1)}
+  for(const {p,b,cy,wc,fs,cs} of tags){const pd=fs>28?18:14;
+    g.beginPath();g.roundRect(b[0],b[1],b[2]-b[0],b[3]-b[1],(b[3]-b[1])/2);g.fillStyle="rgba(6,34,36,0.92)";g.fill();g.lineWidth=2;g.strokeStyle=p.cols[0];g.stroke();
+    g.textAlign="left";g.fillStyle=p.cols[0];g.font=`800 ${cs}px ${INT}`;g.fillText(p.code,b[0]+pd,cy+1);
+    g.fillStyle="#fff";g.font=`800 ${fs}px ${ZEN}`;g.fillText(p.nm,b[0]+pd+10+wc,cy+1)}
   g.textBaseline="alphabetic";
   // 数字（右上の空いたところ）
   [["温泉地",s.on,""],["都道府県",s.pr.size,"/47"],["入湯",s.n,"回"]].forEach(([l,n,u],i)=>{const cx=80,cy=440+i*130;
