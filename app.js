@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612300034";
+const APP_V="202612300054";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -526,6 +526,27 @@ async function gsiGeo(addr,pref){
     return {lat:+lat.toFixed(6),lng:+lng.toFixed(6),src:"gsi"};
   }catch(e){return null}
 }
+// 住所がないとき：「県＋温泉地の名前」で国土地理院の地名を探す
+async function gsiPlace(name,pref){
+  const core=String(name||"").replace(/温泉郷?$/,"").trim();if(!core)return null;
+  const ps=prefShort(pref),pf=!ps?"":ps==="北海道"?"北海道":ps==="東京"?"東京都":ps==="京都"||ps==="大阪"?ps+"府":ps+"県";
+  for(const q of [pf+core+"温泉",pf+core]){
+    try{const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+      const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(q),{signal:c.signal});clearTimeout(t);
+      const a=await r.json();const f=Array.isArray(a)&&a.find(f=>!ps||String(f.properties?.title||"").includes(ps));if(!f)continue;
+      const [lng,lat]=f.geometry?.coordinates||[];if(lat>20&&lat<46&&lng>122&&lng<154)return {lat:+lat.toFixed(6),lng:+lng.toFixed(6),src:"gsi"};
+    }catch(e){}
+  }
+  return null;
+}
+// 位置が記録の都道府県と合っているか（ほかの県の中なら×。海の上は県の近くならよい）
+function geoOK(lat,lng,pref){
+  if(!G||lat==null||lng==null||!pref)return true;
+  const f=G.find(f=>pkey(f.properties.name)===pkey(pref));if(!f)return true;
+  const pt=[+lng,+lat];if(d3.geoContains(f,pt))return true;
+  if(G.some(o=>o!==f&&d3.geoContains(o,pt)))return false;
+  const [[x0,y0],[x1,y1]]=d3.geoBounds(f);return pt[0]>x0-.2&&pt[0]<x1+.2&&pt[1]>y0-.2&&pt[1]<y1+.2;
+}
 async function geoFromAddr(force){
   const g=await gsiGeo($("fAddr").value,$("fPref").value);if(g&&(force||geo?.src!=="gsi")){geo=g;showGeo()}return g;
 }
@@ -708,6 +729,8 @@ async function scan(file){
 async function save(e){
   e.preventDefault();
   if($("fAddr").value.trim()&&geo?.src!=="gsi")await geoFromAddr(true);
+  // 位置が県と合わない・ないときは「県＋温泉地名」で出し直す
+  if(!geo||!geoOK(geo.lat,geo.lng,$("fPref").value)){const g=await gsiPlace($("fName").value,$("fPref").value);geo=g&&geoOK(g.lat,g.lng,$("fPref").value)?g:(geo&&geoOK(geo.lat,geo.lng,$("fPref").value)?geo:null)}
   const x={date:$("fDate").value,name:$("fName").value.trim(),pref:$("fPref").value.trim(),code:codes[nkey($("fName").value)]||$("fCode").value.trim().toUpperCase(),fac:$("fFac").value.trim(),sp:[...selSp],temp:$("fTemp").value.trim(),ph:$("fPh").value.trim(),min:$("fMin").value.trim(),rate,memo:$("fMemo").value.trim(),spName:$("fSpName").value.trim(),src:$("fSrc").value.trim(),addr:$("fAddr").value.trim(),lat:geo?geo.lat:null,lng:geo?geo.lng:null,ana:getAna()};
   if(!x.name||!x.date)return;
   readCur();const m0=srcs[0]||{};
@@ -833,7 +856,7 @@ async function storyMap(v,label){
   g.restore();
   // 温泉地の点
   const by={};v.forEach(x=>{(by[x.name]=by[x.name]||[]).push(x)});
-  const pts=Object.entries(by).map(([nm,L])=>{const w=L.find(x=>x.lat!=null&&x.lng!=null),pr=L.find(x=>x.pref)?.pref;let xy=null;
+  const pts=Object.entries(by).map(([nm,L])=>{const w=L.find(x=>x.lat!=null&&x.lng!=null&&geoOK(x.lat,x.lng,x.pref)),pr=L.find(x=>x.pref)?.pref;let xy=null;
     if(w)xy=pj([+w.lng,+w.lat]);else if(pr){const f=feats.find(f=>pkey(f.properties.name)===pkey(pr));if(f)xy=cpath.centroid(f)}
     const sp=[...new Set(L.flatMap(x=>x.sp||[]))].filter(k=>SC[k]);
     return xy&&isFinite(xy[0])&&xy[0]>-20&&xy[0]<1100&&xy[1]>340&&xy[1]<1520?{nm:nm.replace(/温泉郷?$/,""),L,x:xy[0],y:xy[1],cols:sp.length?sp.map(k=>SC[k]):["#9fe3da"],code:codeOf(L[0]).replace(/&[^;]+;/g,"")}:null}).filter(Boolean)
@@ -1279,7 +1302,7 @@ function layout(){
 function toPts(v){
   const by={};v.forEach(x=>{const k=x.name;(by[k]=by[k]||{name:x.name,list:[]}).list.push(x)});
   return Object.values(by).map(o=>{
-    const w=o.list.find(x=>x.lat!=null&&x.lng!=null),pr=o.list.find(x=>x.pref)?.pref;
+    const w=o.list.find(x=>x.lat!=null&&x.lng!=null&&geoOK(x.lat,x.lng,x.pref)),pr=o.list.find(x=>x.pref)?.pref;
     let xy=null,ap=false;
     if(w)xy=proj([+w.lng,+w.lat]);else if(pr&&cent[pkey(pr)]){xy=cent[pkey(pr)];ap=true}
     return xy&&isFinite(xy[0])?{...o,x:xy[0],y:xy[1],ap}:null;
@@ -1290,18 +1313,23 @@ $("ovl").onchange=async()=>{if($("ovl").checked)await loadAllFriendVisits();draw
 const LS_GEO="geo-gsi-v1";let fixingGeo=false;
 async function fixGeo(){
   if(fixingGeo||who)return;fixingGeo=true;
-  let done={};try{done=JSON.parse(localStorage.getItem(LS_GEO)||"{}")}catch(e){}
-  const todo=visits.filter(x=>x.addr&&!done[x.id]).slice(0,40);let changed=0;
+  let done={},chk={};try{done=JSON.parse(localStorage.getItem(LS_GEO)||"{}");chk=JSON.parse(localStorage.getItem("geo-chk-v1")||"{}")}catch(e){}
+  // 1) 住所がある記録：住所から位置を出す　2) 位置が県と合わない・位置がない記録：住所か「県＋温泉地名」から出し直す
+  const bad=x=>x.lat==null||!geoOK(x.lat,x.lng,x.pref);
+  const todo=visits.filter(x=>(x.addr&&!done[x.id])||(bad(x)&&!chk[x.id])).slice(0,40);let changed=0;
   for(const x of todo){
-    const g=await gsiGeo(x.addr,x.pref);done[x.id]=1;
-    if(g&&(x.lat==null||Math.hypot((g.lat-x.lat)*111,(g.lng-x.lng)*91)>0.3)){
+    let g=x.addr?await gsiGeo(x.addr,x.pref):null;
+    if(g&&!geoOK(g.lat,g.lng,x.pref))g=null;
+    if(!g&&bad(x)){g=await gsiPlace(x.name,x.pref);if(g&&!geoOK(g.lat,g.lng,x.pref))g=null}
+    done[x.id]=1;chk[x.id]=1;
+    if(g&&(x.lat==null||bad(x)||Math.hypot((g.lat-x.lat)*111,(g.lng-x.lng)*91)>0.3)){
       x.lat=g.lat;x.lng=g.lng;changed++;
       if(guest())gStore();else if(!String(x.id).startsWith("local-"))await sb.from("visits").update({lat:g.lat,lng:g.lng}).eq("id",x.id);
     }
     await new Promise(r=>setTimeout(r,150));
   }
-  try{localStorage.setItem(LS_GEO,JSON.stringify(done))}catch(e){}
-  fixingGeo=false;if(changed){drawMap();toast(`${changed}件の記録の地図の位置を、住所から直しました`)}
+  try{localStorage.setItem(LS_GEO,JSON.stringify(done));localStorage.setItem("geo-chk-v1",JSON.stringify(chk))}catch(e){}
+  fixingGeo=false;if(changed){drawMap();toast(`${changed}件の記録の地図の位置を直しました`)}
 }
 function drawMap(){
   if(!G||!proj)return;
@@ -1314,7 +1342,7 @@ function drawMap(){
   fg.attr("transform",d=>`translate(${d.x},${d.y})`).on("click",(e,d)=>{e.stopPropagation();selectPin(d,"f:"+d.name,pts,fpts)});
   v.forEach(x=>{const k=x.name;(by[k]=by[k]||{name:x.name,list:[]}).list.push(x)});
   const pts=Object.values(by).map(o=>{
-    const w=o.list.find(x=>x.lat!=null&&x.lng!=null),pr=o.list.find(x=>x.pref)?.pref;
+    const w=o.list.find(x=>x.lat!=null&&x.lng!=null&&geoOK(x.lat,x.lng,x.pref)),pr=o.list.find(x=>x.pref)?.pref;
     let xy=null,ap=false;
     if(w)xy=proj([+w.lng,+w.lat]);else if(pr&&cent[pkey(pr)]){xy=cent[pkey(pr)];ap=true}
     const sp=o.list[0].sp?.[0];
