@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612221952";
+const APP_V="202612300017";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -368,7 +368,7 @@ function card(x){
   <div class="r2"><span>日付<b class="n">${d[0]}/${+d[1]}/${+d[2]}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>液性<b class="lq">${liqHtml(x)}</b></span></div></button>`;
 }
 function heroMode(){document.body.classList.toggle("hero-min",tab==="fr"||(tab==="pass"&&pt!=="ana"))}
-function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);if(t==="map")showMap();if(t==="fr"){loadFriends();if(ft==="tl")seenLikes()}heroMode();if(t==="pass")setPT(pt)}
+function setTab(t){if(t==="fr"&&guest())return askLogin("フレンドと比べるにはログインが必要です。このブラウザに保存した記録は、そのままアカウントに移ります。");tab=t;for(const[k,v,b]of[["log","vLog","tLog"],["map","vMap","tMap"],["fr","vFr","tFr"],["pass","vPass","tPass"]]){$(v).hidden=t!==k;$(b).setAttribute("aria-pressed",t===k)}scrollTo(0,0);document.body.classList.toggle("mp-open",t==="map"&&$("mapPop").classList.contains("open"));if(t==="map")showMap();if(t==="fr"){loadFriends();if(ft==="tl")seenLikes()}heroMode();if(t==="pass")setPT(pt)}
 // パスポートの中の「分析」「ポイント」「設定」
 function setPT(k){
   pt=k;document.querySelectorAll("#ptabs [data-pt]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pt===k)));
@@ -1183,7 +1183,7 @@ function initMap(){
   const svg=d3.select("#map");gRoot=svg.append("g");gP=gRoot.append("g");gF=gRoot.append("g");gD=gRoot.append("g");
   gP.selectAll("path").data(G).join("path").attr("class","pr");
   zoom=d3.zoom().scaleExtent([1,20]).on("zoom",e=>{curK=e.transform.k;gRoot.attr("transform",e.transform);sizeDots()});
-  svg.call(zoom).on("dblclick.zoom",null);
+  svg.call(zoom).on("dblclick.zoom",null);svg.on("click",e=>{if(!e.target.closest("g.pt,g.fpt"))closePop()});
   $("zIn").onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.8);
   $("zOut").onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.8);
   $("zFit").onclick=()=>svg.transition().duration(300).call(zoom.transform,d3.zoomIdentity);
@@ -1231,7 +1231,7 @@ function drawMap(){
   // フレンドの温泉（自分の地図を見ているときだけ、重ねる）
   const fpts=!who&&$("ovl").checked&&fAll?toPts(inYear(fAll)).map(p=>({...p,who:[...new Set(p.list.map(x=>x.ownerName))]})):[];
   const fg=gF.selectAll("g.fpt").data(fpts,d=>d.name).join(en=>{const g=en.append("g").attr("class","fpt");g.append("circle").attr("class","fdot");return g});
-  fg.attr("transform",d=>`translate(${d.x},${d.y})`).on("click",(e,d)=>{selName="f:"+d.name;drawSel(pts,fpts)});
+  fg.attr("transform",d=>`translate(${d.x},${d.y})`).on("click",(e,d)=>{e.stopPropagation();selectPin(d,"f:"+d.name,pts,fpts)});
   v.forEach(x=>{const k=x.name;(by[k]=by[k]||{name:x.name,list:[]}).list.push(x)});
   const pts=Object.values(by).map(o=>{
     const w=o.list.find(x=>x.lat!=null&&x.lng!=null),pr=o.list.find(x=>x.pref)?.pref;
@@ -1243,7 +1243,7 @@ function drawMap(){
   const prs=new Set(v.map(x=>pkey(x.pref||"")));
   gP.selectAll("path").classed("on",f=>prs.has(pkey(f.properties.name)));
   const g=gD.selectAll("g.pt").data(pts,d=>d.name).join(en=>{const g=en.append("g").attr("class","pt");g.append("circle").attr("class","dot");g.append("text").attr("class","lb");return g});
-  g.attr("transform",d=>`translate(${d.x},${d.y})`).on("click",(e,d)=>{selName=d.name;drawSel(pts)});
+  g.attr("transform",d=>`translate(${d.x},${d.y})`).on("click",(e,d)=>{e.stopPropagation();selectPin(d,d.name,pts,fpts)});
   g.select("circle").attr("fill",d=>d.c).attr("fill-opacity",d=>d.ap?.45:.95);
   g.select("text").text(d=>d.name.replace(/温泉郷?$/,""));
   sizeDots();drawSel(pts,fpts);
@@ -1256,11 +1256,41 @@ function sizeDots(){
   gD.selectAll("g.pt").select("text").attr("x",d=>(9+3*Math.sqrt(d.list.length))/curK).attr("y",4/curK).style("font-size",(12/curK)+"px").style("stroke-width",(3/curK)+"px").attr("display",curK>=2.5?null:"none");
 }
 function drawSel(pts,fpts=[]){
-  if(selName?.startsWith("f:")){const f=fpts.find(d=>"f:"+d.name===selName);if(f){const mine=pts.find(d=>d.name===f.name);
-    $("mapSel").innerHTML=`<p class="mh">${esc(f.name)}・フレンド ${f.list.length}回（${f.who.map(esc).join("、")}）${mine?"・あなたも入りました":"・あなたはまだ"}</p>`+f.list.slice(0,20).map(card).join("");return}}
-  const p=pts.find(d=>d.name===selName);
-  $("mapSel").innerHTML=p?`<p class="mh">${esc(p.name)}・${p.list.length}回${p.ap?"（位置は県の中心）":""}</p>`+p.list.map(card).join(""):`<p class="note" style="margin:4px 6px">点をタップすると、その温泉の記録が出ます。</p>`;
+  $("mapSel").innerHTML=`<p class="note" style="margin:4px 6px">点をタップすると、その温泉の詳細が出ます。</p>`;
+  gD&&gD.selectAll("g.pt").classed("sel",d=>d.name===selName);
+  gF&&gF.selectAll("g.fpt").classed("sel",d=>"f:"+d.name===selName);
+  const pop=$("mapPop");
+  const f=selName?.startsWith("f:")?fpts.find(d=>"f:"+d.name===selName):null;
+  const p=f||pts.find(d=>d.name===selName);
+  if(!p){pop.classList.remove("open");document.body.classList.remove("mp-open");return}
+  const L=p.list.slice().sort((a,b)=>b.date.localeCompare(a.date)),x=L[0];
+  const sp=[...new Set(L.flatMap(v=>(v.sp||[]).concat(...(v.others||[]).map(o=>o.springs||[]))))].filter(k=>SC[k]);
+  const md=d=>{const q=d.split("-");return `${q[0]}/${+q[1]}/${+q[2]}`};
+  const facs=[...new Set(L.map(v=>v.fac).filter(Boolean))];
+  let body;
+  if(f){const mine=pts.find(d=>d.name===f.name);
+    body=`<p class="mp-who">フレンド ${L.length}回・${f.who.map(esc).join("、")}${mine?"・あなたも入りました":"・あなたはまだ"}</p>
+<div class="mp-list">${L.slice(0,6).map(v=>`<button data-id="${esc(v.id)}"><b>${esc(v.ownerName||"")}</b><span>${esc(v.fac||"")}</span><i class="n">${md(v.date)}</i></button>`).join("")}</div>`;
+  }else{
+    body=`<div class="mp-st"><span>入湯<b class="n">${L.length}回</b></span><span>最近<b class="n">${md(x.date)}</b></span><span>源泉<b class="n">${x.temp?esc(x.temp)+"℃":"—"}</b></span><span>pH<b class="n">${esc(x.ph||"—")}</b></span><span>液性<b class="lq">${liqHtml(x)}</b></span></div>
+${L.length>1?`<div class="mp-dates">${L.slice(0,8).map(v=>`<button data-id="${esc(v.id)}" class="n">${md(v.date)}${v.fac&&facs.length>1?`<small>${esc(v.fac)}</small>`:""}</button>`).join("")}</div>`:""}
+<button class="mp-go" data-id="${esc(x.id)}">${L.length>1?"最新の記録を開く":"記録を開く"}</button>`;
+  }
+  pop.innerHTML=`${liquid({sp})}<button class="mp-x" aria-label="閉じる">×</button>
+<div class="mp-hd"><span class="code n">${codeOf(x)}</span><div><b>${esc(p.name)}</b><small>${esc([x.pref,facs.join("・")].filter(Boolean).join("・"))}</small></div></div>
+${chips(sp)}${p.ap?`<p class="mp-ap">住所がわからないため、県の中心に表示しています</p>`:""}${body}`;
+  pop.classList.add("open");document.body.classList.add("mp-open");
+  setTimeout(()=>{const r=$("mapBox").getBoundingClientRect(),nav=document.querySelector("nav")?.offsetHeight||80;const over=r.bottom-(innerHeight-nav-8);if(over>0)scrollBy({top:over,behavior:"smooth"})},60);
 }
+function selectPin(d,key,pts,fpts){
+  selName=key;drawSel(pts,fpts);
+  // 点が詳細の上に見えるように、地図を少し動かす
+  const el=$("map"),h=el.clientHeight,w=el.clientWidth,t=d3.zoomTransform(el);
+  const X=t.applyX(d.x),Y=t.applyY(d.y),ty=h*.3;
+  if(Math.abs(X-w/2)>w*.3||Math.abs(Y-ty)>h*.18)d3.select(el).transition().duration(350).call(zoom.translateBy,(w/2-X)/t.k,(ty-Y)/t.k);
+}
+function closePop(){selName=null;$("mapPop").classList.remove("open");document.body.classList.remove("mp-open");gD&&gD.selectAll("g.pt").classed("sel",false);gF&&gF.selectAll("g.fpt").classed("sel",false)}
+$("mapPop").onclick=e=>{if(e.target.closest(".mp-x"))return closePop();const b=e.target.closest("[data-id]");if(b)openDet(b.dataset.id)};
 
 // ---- events
 $("yrs").onclick=e=>{const b=e.target.closest("[data-y]");if(b){year=b.dataset.y;render()}};
@@ -1300,7 +1330,6 @@ $("form").addEventListener("submit",save);
 for(const s of["shForm","shDet"])$(s).addEventListener("click",e=>{if(e.target.id===s)$(s).classList.remove("open")});
 addEventListener("keydown",e=>{if(e.key==="Escape"){$("shForm").classList.remove("open");closeDet()}});
 $("prefs").innerHTML=PREFS.map(p=>`<option value="${p}">`).join("");fillLF();
-$("mapSel").onclick=e=>{const b=e.target.closest(".tk");if(b)openDet(b.dataset.id)};
 $("met").onclick=e=>{const b=e.target.closest("[data-m]");if(b){metric=b.dataset.m;drawBoard()}};
 $("board").onclick=e=>{const b=e.target.closest("[data-p]");if(b){pick=b.dataset.p;drawBoard()}};
 $("cmp").onclick=e=>{const b=e.target.closest("[data-unf]");if(!b)return;if(b.dataset.armed)return setRel(b.dataset.unf,false);b.dataset.armed=1;b.textContent="もう一度押して解除"};

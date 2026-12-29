@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612221952">
+<link rel="stylesheet" href="styles.css?v=202612300017">
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;overflow:hidden;background:#082628;color:#eef7f6;transition:opacity .5s ease,visibility .5s;font-family:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif}
 #splash.out{opacity:0;visibility:hidden}
@@ -111,7 +111,7 @@
 
 <section class="view" id="vMap" hidden>
 <label class="ovl" id="ovlL" hidden><input type="checkbox" id="ovl"><span>フレンドが入った温泉も重ねる</span></label>
-<div id="mapBox"><svg id="map" role="img" aria-label="入った温泉の地図"></svg><div class="mz"><button id="zIn" aria-label="拡大">＋</button><button id="zOut" aria-label="縮小">−</button><button id="zFit" aria-label="全体表示" style="font-size:13px">全体</button></div><p id="mapMsg">地図を読み込み中…</p></div>
+<div id="mapBox"><svg id="map" role="img" aria-label="入った温泉の地図"></svg><div class="mz"><button id="zIn" aria-label="拡大">＋</button><button id="zOut" aria-label="縮小">−</button><button id="zFit" aria-label="全体表示" style="font-size:13px">全体</button></div><p id="mapMsg">地図を読み込み中…</p><div id="mapPop" class="mpop" role="dialog" aria-label="温泉の詳細"></div></div>
 <p class="cred">点の大きさは入湯回数。薄い点は位置不明のため県の中心に表示。地図：国土数値情報（行政区域データ）国土交通省 を加工</p>
 <div id="mapSel"></div>
 </section>
@@ -306,6 +306,6 @@
 <button class="save" id="a2hsX" type="button">わかった</button>
 <button class="gear" id="a2hsLater" type="button" style="color:var(--mut);width:100%">あとで（次に開いたときにまた表示）</button>
 </div></div>
-<script type="module" src="app.js?v=202612221952"></script>
+<script type="module" src="app.js?v=202612300017"></script>
 </body>
 </html>
