@@ -4,7 +4,7 @@ import * as CFG from "./config.js";
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const GOOGLE_CLIENT_ID = (CFG.GOOGLE_CLIENT_ID || "").trim();
 // 新しい版が出ていたら、ブラウザが覚えている古いファイルを捨てて読み込み直す
-const APP_V="202612300028";
+const APP_V="202612300030";
 async function checkVersion(force){try{
   const v=(await (await fetch("version.txt",{cache:"no-store"})).text()).trim();
   if(!v||v===APP_V||(!force&&sessionStorage.getItem("v-tried")===v))return false;
@@ -838,40 +838,37 @@ async function storyMap(v,label){
     const sp=[...new Set(L.flatMap(x=>x.sp||[]))].filter(k=>SC[k]);
     return xy&&isFinite(xy[0])&&xy[0]>-20&&xy[0]<1100&&xy[1]>340&&xy[1]<1520?{nm:nm.replace(/温泉郷?$/,""),L,x:xy[0],y:xy[1],cols:sp.length?sp.map(k=>SC[k]):["#9fe3da"],code:codeOf(L[0]).replace(/&[^;]+;/g,"")}:null}).filter(Boolean)
     .sort((a,b)=>a.L.length-b.L.length);
-  for(const p of pts){const r=12+6*Math.sqrt(p.L.length);
-    const gl=g.createRadialGradient(p.x,p.y,0,p.x,p.y,r*3);gl.addColorStop(0,p.cols[0]+"aa");gl.addColorStop(1,p.cols[0]+"00");g.fillStyle=gl;g.beginPath();g.arc(p.x,p.y,r*3,0,7);g.fill();
-    const lg=g.createLinearGradient(p.x-r,p.y-r,p.x+r,p.y+r);(p.cols.length>1?p.cols:[p.cols[0],p.cols[0]]).forEach((cc,i,a)=>lg.addColorStop(i/(a.length-1),cc));
-    g.beginPath();g.arc(p.x,p.y,r,0,7);g.fillStyle=lg;g.fill();g.lineWidth=5;g.strokeStyle="#fff";g.stroke();p.r=r}
+  pts.forEach(p=>p.r=12+6*Math.sqrt(p.L.length));
   const boxes=pts.map(p=>[p.x-p.r-4,p.y-p.r-4,p.x+p.r+4,p.y+p.r+4]);
   const segs=[];
-  // 線分が箱を通るか（Liang–Barsky）
-  const segBox=(x1,y1,x2,y2,b)=>{let t0=0,t1=1;const dx=x2-x1,dy=y2-y1;
-    for(const [p,q] of [[-dx,x1-b[0]],[dx,b[2]-x1],[-dy,y1-b[1]],[dy,b[3]-y1]]){if(p===0){if(q<0)return false}else{const r=q/p;if(p<0){if(r>t1)return false;if(r>t0)t0=r}else{if(r<t0)return false;if(r<t1)t1=r}}}return true};
   const segX=(a,b)=>{const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a[0],a[1],b[0])!==o(a[0],a[1],b[1])&&o(b[0],b[1],a[0])!==o(b[0],b[1],a[1])};
-  const pad=(b,m)=>[b[0]-m,b[1]-m,b[2]+m,b[3]+m];
-  const hit=b=>b[0]<20||b[2]>1060||b[1]<340||b[3]>1500||boxes.some(o=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3]))||segs.some(sg=>segBox(sg[0][0],sg[0][1],sg[1][0],sg[1][1],pad(b,6)));
-  // 都道府県の名前（行ったところ）
-  g.textBaseline="middle";g.lineJoin="round";
+  const hit=b=>b[0]<20||b[2]>1060||b[1]<340||b[3]>1500||boxes.some(o=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3]));
+  // 都道府県の名前（行ったところ）の位置
+  const prefL=[];
   for(const f of feats){const k=pkey(f.properties.name);if(!(k in pc))continue;let [x,y]=cpath.centroid(f);if(!isFinite(x))continue;
     const t=f.properties.name;g.font=`900 34px ${ZEN}`;const w=g.measureText(t).width;
-    let placed=null;for(const [dx,dy] of [[0,0],[0,44],[0,-44],[60,0],[-60,0],[0,80],[0,-80]]){const b=[x+dx-w/2-6,y+dy-22,x+dx+w/2+6,y+dy+22];if(!hit(b)){placed=[x+dx,y+dy,b];break}}
-    if(!placed)continue;boxes.push(placed[2]);g.textAlign="center";g.lineWidth=10;g.strokeStyle="rgba(6,34,36,0.9)";g.strokeText(t,placed[0],placed[1]);g.fillStyle="#fff";g.fillText(t,placed[0],placed[1])}
-  // 温泉地の名前：札の形で、点から線を引く
-  const dirs=[[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1],[0,-1.4],[0,1.4],[2,0],[-2,0],[2,-1.5],[-2,1.5]];
+    for(const [dx,dy] of [[0,0],[0,44],[0,-44],[60,0],[-60,0],[0,80],[0,-80]]){const b=[x+dx-w/2-6,y+dy-22,x+dx+w/2+6,y+dy+22];if(!hit(b)){boxes.push(b);prefL.push([t,x+dx,y+dy]);break}}}
+  // 温泉地の札の位置（線は札・県名の下を通るので、線どうしが交わらないことだけ見る）
+  const dirs=[[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1],[0,-1.4],[0,1.4],[2,0],[-2,0],[2,-1.5],[-2,1.5]],tags=[];
   for(const p of pts.slice().sort((a,b)=>b.L.length-a.L.length)){
     g.font=`800 30px ${ZEN}`;const wn=g.measureText(p.nm).width;g.font=`800 22px ${INT}`;const wc=g.measureText(p.code).width;
     const W=wn+wc+46,H=50;let pl=null;
-    const own=boxes.findIndex(o=>o[0]===p.x-p.r-4&&o[1]===p.y-p.r-4);
     for(const ex of [0,50,100,150])for(const [ux,uy] of dirs){if(pl)break;const d=p.r+30+ex;const cx=p.x+ux*d+(ux>0?W/2:ux<0?-W/2:0),cy=p.y+uy*(p.r+26+ex*.8);const b=[cx-W/2,cy-H/2,cx+W/2,cy+H/2];
       if(hit(b))continue;
-      // 線：点のふちから札のふちまで。ほかの点・札・線と交わらないこと
-      const ex2=Math.max(b[0],Math.min(p.x,b[2])),ey2=Math.max(b[1],Math.min(p.y,b[3])),L=Math.hypot(ex2-p.x,ey2-p.y);
-      const sx=L>p.r?p.x+(ex2-p.x)/L*(p.r+3):ex2,sy=L>p.r?p.y+(ey2-p.y)/L*(p.r+3):ey2,sg=[[sx,sy],[ex2,ey2]];
-      if(L>p.r+4&&(boxes.some((o,i)=>i!==own&&segBox(sx,sy,ex2,ey2,pad(o,4)))||segs.some(q=>segX(sg,q))))continue;
-      pl=[cx,cy,b,L>p.r+4?sg:null]}
-    if(!pl)continue;boxes.push(pl[2]);const [cx,cy,b,sg]=pl;
-    if(sg){segs.push(sg);g.beginPath();g.moveTo(sg[0][0],sg[0][1]);g.lineTo(sg[1][0],sg[1][1]);g.strokeStyle="rgba(255,255,255,0.75)";g.lineWidth=2.5;g.stroke()}
-    g.beginPath();g.roundRect(b[0],b[1],W,H,25);g.fillStyle="rgba(6,34,36,0.86)";g.fill();g.lineWidth=2;g.strokeStyle=p.cols[0];g.stroke();
+      const ex2=Math.max(b[0],Math.min(p.x,b[2])),ey2=Math.max(b[1],Math.min(p.y,b[3])),sg=[[p.x,p.y],[ex2,ey2]];
+      if(segs.some(q=>segX(sg,q)))continue;
+      pl={p,b,cy,wc,sg}}
+    if(!pl)continue;boxes.push(pl.b);segs.push(pl.sg);tags.push(pl)}
+  // 描く順：線 → 点 → 県名 → 札
+  g.lineCap="round";for(const t of tags){g.beginPath();g.moveTo(...t.sg[0]);g.lineTo(...t.sg[1]);g.strokeStyle="rgba(255,255,255,0.8)";g.lineWidth=2.5;g.stroke()}
+  for(const p of pts){const r=p.r;
+    const gl=g.createRadialGradient(p.x,p.y,0,p.x,p.y,r*3);gl.addColorStop(0,p.cols[0]+"aa");gl.addColorStop(1,p.cols[0]+"00");g.fillStyle=gl;g.beginPath();g.arc(p.x,p.y,r*3,0,7);g.fill();
+    const lg=g.createLinearGradient(p.x-r,p.y-r,p.x+r,p.y+r);(p.cols.length>1?p.cols:[p.cols[0],p.cols[0]]).forEach((cc,i,a)=>lg.addColorStop(i/(a.length-1),cc));
+    g.beginPath();g.arc(p.x,p.y,r,0,7);g.fillStyle=lg;g.fill();g.lineWidth=5;g.strokeStyle="#fff";g.stroke()}
+  g.textBaseline="middle";g.lineJoin="round";g.textAlign="center";g.font=`900 34px ${ZEN}`;
+  for(const [t,x,y] of prefL){g.lineWidth=10;g.strokeStyle="rgba(6,34,36,0.92)";g.strokeText(t,x,y);g.fillStyle="#fff";g.fillText(t,x,y)}
+  for(const {p,b,cy,wc} of tags){
+    g.beginPath();g.roundRect(b[0],b[1],b[2]-b[0],b[3]-b[1],25);g.fillStyle="rgba(6,34,36,0.92)";g.fill();g.lineWidth=2;g.strokeStyle=p.cols[0];g.stroke();
     g.textAlign="left";g.fillStyle=p.cols[0];g.font=`800 22px ${INT}`;g.fillText(p.code,b[0]+18,cy+1);
     g.fillStyle="#fff";g.font=`800 30px ${ZEN}`;g.fillText(p.nm,b[0]+28+wc,cy+1)}
   g.textBaseline="alphabetic";
