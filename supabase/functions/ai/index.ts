@@ -62,7 +62,8 @@ function clean(r: any) {
 // 同じ施設のほかの源泉（2本目以降）。値が何もないものは捨てる
 // 住所から位置を出す（国土地理院の住所検索）。AIの緯度経度は推測でずれるので、住所が取れたらこちらを使う
 async function gsiGeo(addr: string, pref?: string) {
-  addr = (addr || "").trim();
+  // 郵便番号が付いていると国土地理院の検索で見つからないので外す
+  addr = (addr || "").replace(/〒\s*/g, "").replace(/^\s*\d{3}[-－‐ー]?\d{4}\s*/, "").replace(/\s+/g, "").trim();
   if (!addr || !/[市区町村郡]|丁目|番地|\d/.test(addr)) return null;
   const ps = (pref || "").replace(/(都|府|県)$/, "").replace(/^北海$/, "北海道");
   const pf = !ps ? "" : ps === "北海道" ? "北海道" : ps === "東京" ? "東京都" : (ps === "京都" || ps === "大阪") ? ps + "府" : ps + "県";
@@ -408,7 +409,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const input = await req.json().catch(() => ({}));
-  const ctx: Ctx = { trace: ["関数の版 2026-12-22a"], step: () => {} };
+  const ctx: Ctx = { trace: ["関数の版 2026-12-30a"], step: () => {} };
   if (!input.stream) return await handle(req, input, ctx);
   // stream: 途中経過を1行ずつ送り、最後に結果（final）を送る
   const enc = new TextEncoder();
